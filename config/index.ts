@@ -19,20 +19,22 @@ const verification: Metadata["verification"] = {
 
 export const siteConfig: Metadata = {
   metadataBase: new URL(siteSeo.url),
-  title: { default: siteSeo.siteName, template: siteSeo.titleTemplate },
+  title: {
+    default: `${siteSeo.name} | Digital Transformation for Travel & Tourism`,
+    template: siteSeo.titleTemplate,
+  },
   description: siteSeo.description,
   keywords: [
     "Ahmed Aziz Mhiri",
-    "Marketing & Commercial Analytics",
-    "Marketing & Commercial Analyst",
-    "Business Intelligence",
-    "Big Data Analytics",
-    "Artificial Intelligence",
-    "Digital Transformation",
     "Digital Transformation Project Manager",
-    "CRM & Marketing Automation",
-    "Customer Insights",
-    "Process Automation",
+    "Digital Transformation in Tourism",
+    "Hotel Digital Transformation",
+    "Travel Agency Digital Projects",
+    "Hotel Process Automation",
+    "Hotel Contracts and Rates",
+    "Business Intelligence",
+    "El Mouradi Hotels",
+    "Sousse Tunisia",
   ],
   authors: {
     name: publicIdentity.name,
@@ -52,9 +54,8 @@ export const siteConfig: Metadata = {
     ? { verification }
     : {}),
   openGraph: {
-    title: `${publicIdentity.name} | Marketing & Commercial Analytics`,
-    description:
-      "Marketing & Commercial Analytics powered by Business Intelligence, Big Data, AI, automation and engineering.",
+    title: `${publicIdentity.name} | Digital Transformation for Travel & Tourism`,
+    description: siteSeo.description,
     type: "website",
     url: absoluteUrl("/"),
     siteName: siteSeo.siteName,
@@ -70,7 +71,7 @@ export const siteConfig: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: siteSeo.siteName,
+    title: `${publicIdentity.name} | Digital Transformation for Travel & Tourism`,
     description: siteSeo.description,
     images: [absoluteUrl(siteSeo.socialImage)],
   },

@@ -43,8 +43,9 @@ describe("public content boundaries", () => {
       "Digital Transformation Project Manager at El Mouradi Hotels",
     );
     expect(fallbackPortfolioContent.profile.about).toContain(
-      "Previously, at Sunshine Holiday Group",
+      "Sunshine Holiday Group",
     );
+    expect(serialized).not.toContain("Marketing & Commercial Analyst");
     expect(serialized).not.toMatch(
       /(?:October|Oct\.?)\s+2027|Summer\s+2027/i,
     );

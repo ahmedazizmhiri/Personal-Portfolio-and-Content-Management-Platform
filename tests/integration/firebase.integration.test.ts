@@ -14,6 +14,9 @@ vi.mock("next/headers", () => ({ cookies: async () => ({
   set: (name: string, value: string) => { cookieJar.set(name, value); },
 }) }));
 
+// The data cache exists only inside a running Next.js server.
+vi.mock("next/cache", () => ({ unstable_cache: (load: () => unknown) => load, revalidateTag: () => {} }));
+
 const emulatorHost = process.env.FIRESTORE_EMULATOR_HOST ?? "";
 const authHost = process.env.FIREBASE_AUTH_EMULATOR_HOST ?? "";
 const projectId = process.env.GCLOUD_PROJECT ?? "";

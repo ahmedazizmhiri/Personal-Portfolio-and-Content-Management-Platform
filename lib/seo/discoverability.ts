@@ -7,29 +7,20 @@ import type {
 import { getPublishedPublicPages } from "@/lib/seo/metadata";
 import { absoluteUrl } from "@/lib/seo/urls";
 
-const getPageEntries = (content: PortfolioContent | null) =>
-  content ? getPublishedPublicPages(content) : [];
-
-const hasConfirmedDelivery = (
-  content: PortfolioContent | null,
-  group: "profile" | "projects",
-) => content?.delivery.source === "cms" && content.delivery[group] === "ok";
 const isDiscoverableProject = (project: ProjectContent) =>
   project.status === "published" &&
   Boolean(project.slug.trim()) &&
   Boolean(project.description.trim());
 export const createSitemapEntries = (
-  content: PortfolioContent | null,
+  content: PortfolioContent,
 ): MetadataRoute.Sitemap => {
-  const pages: MetadataRoute.Sitemap = getPageEntries(content).map(
+  const pages: MetadataRoute.Sitemap = getPublishedPublicPages(content).map(
     ({ definition, page }) => ({
       url: absoluteUrl(definition.path),
       ...(page.updatedAt ? { lastModified: page.updatedAt } : {}),
     }),
   );
-  const projects: MetadataRoute.Sitemap = (
-    hasConfirmedDelivery(content, "projects") ? content?.projects ?? [] : []
-  )
+  const projects: MetadataRoute.Sitemap = content.projects
     .filter(isDiscoverableProject)
     .map((project) => ({
       url: absoluteUrl(`/projects/${project.slug}`),
@@ -39,8 +30,8 @@ export const createSitemapEntries = (
   return [...pages, ...projects];
 };
 
-export const createLlmsText = (content: PortfolioContent | null) => {
-  const pages = getPageEntries(content)
+export const createLlmsText = (content: PortfolioContent) => {
+  const pages = getPublishedPublicPages(content)
     .filter(({ definition }) => definition.pageKey !== "home")
     .map(({ definition, page }) => {
       const title = cleanText(page.title);
@@ -48,19 +39,14 @@ export const createLlmsText = (content: PortfolioContent | null) => {
       return `- [${title}](${absoluteUrl(definition.path)}): ${description}`;
     })
     .join("\n");
-  const projects = (
-    hasConfirmedDelivery(content, "projects") ? content?.projects ?? [] : []
-  )
+  const projects = content.projects
     .filter(isDiscoverableProject)
     .map(
       (project) =>
         `- [${cleanText(project.title)}](${absoluteUrl(`/projects/${project.slug}`)}): ${cleanText(project.description)}`,
     )
     .join("\n");
-  const profile =
-    hasConfirmedDelivery(content, "profile") && content?.profile.name
-      ? content.profile
-      : null;
+  const profile = content.profile.name ? content.profile : null;
   const profiles = profile
     ? [
         ["LinkedIn", profile.linkedIn],
@@ -70,10 +56,6 @@ export const createLlmsText = (content: PortfolioContent | null) => {
         .map(([label, url]) => `- [${label}](${url})`)
         .join("\n")
     : "";
-  const hasPublishedEntries = Boolean(
-    pages || projects || profiles || profile,
-  );
-
   return [
     `# ${cleanText(profile?.name || "Portfolio")}`,
     ...(profile?.mainTitle
@@ -94,12 +76,6 @@ export const createLlmsText = (content: PortfolioContent | null) => {
     "",
     "## Content notes",
     "",
-    ...(!hasPublishedEntries
-      ? [
-          "The CMS publication state is unavailable, so no page, project or profile entries are listed.",
-          "",
-        ]
-      : []),
     "Project descriptions are public-safe and may omit confidential operational data. This file is a supplementary, experimental discovery aid; it does not guarantee crawling, ranking or use by AI systems.",
     "",
   ].join("\n");

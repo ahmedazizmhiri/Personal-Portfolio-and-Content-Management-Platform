@@ -1,7 +1,4 @@
-import {
-  revalidatePath,
-  revalidateTag,
-} from "next/cache";
+import { isOffline, publishContentChange } from "@/lib/cms-cache";
 import {
   requireAdminApi,
   writeAdminAudit,
@@ -33,32 +30,6 @@ type RouteContext = {
   params: Promise<{
     projectId: string;
   }>;
-};
-
-const revalidateProjectContent = (
-  slug: string,
-) => {
-  revalidatePath("/");
-  revalidatePath("/projects");
-
-  revalidatePath(
-    `/projects/${slug}`,
-  );
-
-  revalidatePath(
-    "/projects/[slug]",
-    "page",
-  );
-
-  revalidatePath("/sitemap.xml");
-  revalidatePath("/llms.txt");
-
-  for (const tag of [
-    "public-cms-projects",
-    "public-cms-presentation",
-  ]) {
-    revalidateTag(tag, "max");
-  }
 };
 
 const mutationErrorResponse = (
@@ -317,11 +288,6 @@ export async function PATCH(
     );
   }
 
-  const slug =
-    typeof project.slug === "string"
-      ? project.slug
-      : "";
-
   await writeAdminAudit({
     actorUserId:
       admin.user.id,
@@ -350,9 +316,10 @@ export async function PATCH(
     request,
   });
 
-  if (slug) {
-    revalidateProjectContent(slug);
-  }
+  publishContentChange(["projects"], {
+    removal:
+      payload?.previouslyPublished === true && isOffline(project),
+  });
 
   return jsonOk({
     project,

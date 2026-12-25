@@ -1,5 +1,4 @@
-import { revalidatePath, revalidateTag } from "next/cache";
-
+import { publishContentChange, wentOffline } from "@/lib/cms-cache";
 import { cmsSelectColumns } from "@/lib/cms-columns";
 import { getAdminContentSnapshot } from "@/lib/cms";
 import {
@@ -24,34 +23,6 @@ import { createFirebaseAdminClient } from "@/lib/firebase/admin";
 import { isFirebaseAdminConfigured } from "@/lib/firebase/config";
 
 export const dynamic = "force-dynamic";
-
-const publicContentPaths = [
-  "/",
-  "/about",
-  "/certifications",
-  "/contact",
-  "/education",
-  "/experience",
-  "/expertise",
-  "/projects",
-  "/resume",
-] as const;
-
-const revalidatePublicContent = () => {
-  for (const path of publicContentPaths) revalidatePath(path);
-  revalidatePath("/projects/[slug]", "page");
-  revalidatePath("/sitemap.xml");
-  revalidatePath("/llms.txt");
-  for (const tag of [
-    "public-cms-profile",
-    "public-cms-presentation",
-    "public-cms-projects",
-    "public-cms-career",
-    "public-cms-secondary",
-  ]) {
-    revalidateTag(tag, "max");
-  }
-};
 
 const mutationLimit = async (
   request: Request,
@@ -972,7 +943,10 @@ export async function POST(request: Request) {
         request,
       });
     }
-    revalidatePublicContent();
+    publishContentChange([
+      mutation.table,
+      ...(mutation.childTable ? [mutation.childTable] : []),
+    ]);
     return jsonOk({
       rows: mutation.rows,
       childTable: mutation.childTable,
@@ -1026,6 +1000,7 @@ export async function POST(request: Request) {
   const firebase = createFirebaseAdminClient();
   const id = typeof row.id === "string" ? row.id : null;
   const expected = expectedTimestamp(parsed.data);
+  let previousRow: Record<string, unknown> | null = null;
 
   if (id) {
     if (!expected) {
@@ -1046,6 +1021,7 @@ export async function POST(request: Request) {
     }
     if (!existing.data) return jsonError("Content not found.", 404, "not_found");
     const previous = existing.data as unknown as Record<string, unknown>;
+    previousRow = previous;
     const immutableParentKeys: Partial<Record<EditableCmsTable, string>> = {
       projects: "slug",
       project_sections: "project_id",
@@ -1101,7 +1077,9 @@ export async function POST(request: Request) {
     },
     request,
   });
-  revalidatePublicContent();
+  publishContentChange([table], {
+    removal: wentOffline(previousRow, mutation.row),
+  });
   return jsonOk({ row: mutation.row });
 }
 
@@ -1217,7 +1195,12 @@ export async function DELETE(request: Request) {
     },
     request,
   });
-  revalidatePublicContent();
+  publishContentChange([table], {
+    removal: wentOffline(
+      existing.data as unknown as Record<string, unknown>,
+      mutation.row,
+    ),
+  });
   return jsonOk({
     row: mutation.row,
     message: operation === "archive" ? "Archived." : "Deleted.",

@@ -11,6 +11,25 @@ export type ContentState = Record<string, Row[]>;
 const fail = (code: string, message: string): never => { throw Object.assign(new Error(message), { code }); };
 const stamp = (previous?: Row) => new Date(Math.max(Date.now(), Date.parse(previous?.updated_at ?? "") + 1 || 0)).toISOString();
 const contentCollections = collectionNames.filter((name) => !["contact_messages", "admin_audit_logs", "admin_remembered_devices", "admin_security_preferences", "cms_content_revisions"].includes(name));
+// A save reads every collection its rules depend on inside one transaction, so
+// each kind of edit loads only the group it can affect.
+const standaloneTables = new Set(["profile", "hero", "about", "skills", "experience", "education", "certifications", "resumes", "social_links", "volunteering"]);
+const pageTables = new Set(["pages", "page_sections", "page_section_items"]);
+const projectScopeCollections = contentCollections.filter((name) => !standaloneTables.has(name) && name !== "site_settings");
+type MutationScope = "standalone" | "pages" | "projects";
+const mutationScope = (name: string, args: Row): MutationScope => {
+  if (name === "mutate_cms_content" && standaloneTables.has(args.p_table)) return "standalone";
+  if (["mutate_cms_content", "mutate_cms_builder_action"].includes(name) && pageTables.has(args.p_table)) return "pages";
+  return "projects";
+};
+export const collectionsForMutation = (name: string, args: Row): readonly string[] => {
+  switch (mutationScope(name, args)) {
+    case "standalone": return ["admins", args.p_table, "uploads"];
+    // Page links may only point to published projects, so their slugs are needed.
+    case "pages": return ["admins", ...pageTables, "projects", "project_slug_history", "uploads", "cms_builder_action_requests"];
+    default: return projectScopeCollections;
+  }
+};
 const parentRelations: Record<string, [string, string]> = {
   project_sections: ["projects", "project_id"], project_links: ["projects", "project_id"],
   project_media: ["projects", "project_id"], page_sections: ["pages", "page_id"],
@@ -63,7 +82,7 @@ const syncProjectUploads = (state: ContentState) => {
   state.project_uploads = next.map((relation) => ({ ...relation, ownership: new Set(next.filter((other) => other.upload_id === relation.upload_id).map((other) => other.project_id)).size > 1 ? "shared" : "owned" }));
 };
 
-export const validateContentState = (state: ContentState) => {
+export const validateContentState = (state: ContentState, scope: MutationScope = "projects") => {
   for (const [table, [parent, field]] of Object.entries(parentRelations)) {
     for (const row of state[table] ?? []) if (!find(state, parent, row[field])) fail("23503", "cms_parent_missing");
   }
@@ -81,7 +100,8 @@ export const validateContentState = (state: ContentState) => {
   for (const project of state.projects ?? []) {
     if (project.published !== (project.status === "published")) fail("CMS05", "cms_project_publication_state_mismatch");
     if ((state.project_slug_history ?? []).some((history) => history.old_slug === project.slug)) fail("23505", "cms_slug_reserved");
-    if (project.published) {
+    // Case-study content is loaded, and can change, only in the project scope.
+    if (project.published && scope === "projects") {
       if (project.deletion_status !== "active") fail("CMS05", "cms_project_deletion_in_progress");
       const sections = (state.project_sections ?? []).filter((section) => section.project_id === project.id).map((section) => ({
         ...section,
@@ -218,7 +238,7 @@ export const applyContentMutation = (state: ContentState, name: string, args: Ro
     state.project_links = [...(state.project_links ?? []).filter((row) => row.project_id !== previous.id), ...links];
     const linkUrl = (type: string) => links.find((link) => link.link_type === type && link.is_visible)?.url ?? "";
     const result = mutate("projects", "update", previous.id, args.p_expected_updated_at, { ...args.p_values, github_url: linkUrl("github"), linkedin_url: linkUrl("linkedin"), demo_url: linkUrl("demo"), case_study_url: linkUrl("case_study"), published_at: args.p_values.published ? previous.published_at ?? stamp() : previous.published_at, archived_at: args.p_values.status === "archived" ? previous.archived_at ?? stamp() : null });
-    response = { project: result.row, links, revisionRecorded: true, revisionId: result.revisionId, requestId: result.requestId };
+    response = { project: result.row, links, previouslyPublished: previous.published === true, revisionRecorded: true, revisionId: result.revisionId, requestId: result.requestId };
   } else if (name === "mutate_project_media") {
     const project = find(state, "projects", args.p_project_id);
     if (!project || project.deletion_status !== "active") fail("CMS03", "cms_project_not_active");
@@ -272,8 +292,9 @@ export const applyContentMutation = (state: ContentState, name: string, args: Ro
       response = { project: next, phase, uploads, ...revise("projects", "update", project, next) };
     }
   } else fail("CMS07", "Unknown Firebase mutation.");
-  syncProjectUploads(state);
-  validateContentState(state);
+  const scope = mutationScope(name, args);
+  if (scope === "projects") syncProjectUploads(state);
+  validateContentState(state, scope);
   return response!;
 };
 
@@ -297,7 +318,7 @@ export const runMutation = async (name: string, args: Row): Promise<DataResult<R
     const data = await firestore().runTransaction(async (transaction) => {
       const state: ContentState = {};
       // All reads precede writes, as required by Firestore transactions.
-      await Promise.all(contentCollections.map(async (table) => { state[table] = await loadCollection(table, transaction); }));
+      await Promise.all(collectionsForMutation(name, args).map(async (table) => { state[table] = await loadCollection(table, transaction); }));
       const before = structuredClone(state);
       const result = applyContentMutation(state, name, args);
       let writes = 0;

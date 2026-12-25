@@ -3,9 +3,8 @@ import { resolve } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { fallbackPortfolioContent } from "@/data/fallback-portfolio";
 import { resolveCmsPageRoute } from "@/lib/cms-page-routing";
-import type { PageContent, PortfolioContent } from "@/lib/cms-types";
+import type { PageContent } from "@/lib/cms-types";
 
 const publishedPage: PageContent = {
   id: "page-about",
@@ -26,43 +25,27 @@ const publishedPage: PageContent = {
   sections: [],
 };
 
-const snapshot = (
-  pages: PageContent[],
-  registry: PortfolioContent["delivery"]["pages"],
-) => ({
-  pages,
-  delivery: {
-    ...fallbackPortfolioContent.delivery,
-    source: "cms" as const,
-    pages: registry,
-  },
-});
+const snapshot = (pages: PageContent[]) => ({ pages });
 
 describe("canonical CMS page routing", () => {
   it("uses Page Builder for a confirmed published page, even with no blocks", () => {
-    expect(resolveCmsPageRoute(snapshot([publishedPage], "ok"), "about")).toEqual({
+    expect(resolveCmsPageRoute(snapshot([publishedPage]), "about")).toEqual({
       mode: "cms",
       page: publishedPage,
     });
   });
 
   it("fails closed after a successful registry read omits the page", () => {
-    expect(resolveCmsPageRoute(snapshot([], "ok"), "about")).toEqual({
+    expect(resolveCmsPageRoute(snapshot([]), "about")).toEqual({
       mode: "not-found",
       page: null,
     });
     expect(
       resolveCmsPageRoute(
-        snapshot([{ ...publishedPage, isPublished: false }], "ok"),
+        snapshot([{ ...publishedPage, isPublished: false }]),
         "about",
       ),
     ).toEqual({ mode: "not-found", page: null });
-  });
-
-  it("permits specialized legacy content only when the registry read failed", () => {
-    expect(
-      resolveCmsPageRoute(snapshot([publishedPage], "failed"), "about"),
-    ).toEqual({ mode: "legacy-fallback", page: null });
   });
 
   it("wires every code-owned canonical route through the same boundary", () => {

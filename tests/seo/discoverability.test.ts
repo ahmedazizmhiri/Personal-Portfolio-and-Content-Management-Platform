@@ -57,13 +57,6 @@ const cmsContent: PortfolioContent = {
       status: "draft",
     },
   ],
-  delivery: {
-    ...fallbackPortfolioContent.delivery,
-    source: "cms",
-    profile: "ok",
-    pages: "ok",
-    projects: "ok",
-  },
 };
 
 describe("published discoverability surfaces", () => {
@@ -75,30 +68,6 @@ describe("published discoverability surfaces", () => {
       "https://ahmedaziz-portfolio.vercel.app/projects/published-case-study",
     ]);
     expect(urls.join(" ")).not.toContain("draft-case-study");
-  });
-
-  it("fails closed when publication state is unavailable", () => {
-    expect(createSitemapEntries(null)).toEqual([]);
-
-    const llms = createLlmsText(null);
-    expect(llms).not.toContain("https://");
-    expect(llms).toContain("publication state is unavailable");
-  });
-
-  it("omits only delivery groups whose publication state is unconfirmed", () => {
-    const content = {
-      ...cmsContent,
-      delivery: {
-        ...cmsContent.delivery,
-        pages: "failed" as const,
-      },
-    };
-    const urls = createSitemapEntries(content).map((entry) => entry.url);
-
-    expect(urls).toEqual([
-      "https://ahmedaziz-portfolio.vercel.app/projects/published-case-study",
-    ]);
-    expect(createLlmsText(content)).not.toContain("Published profile page.");
   });
 
   it("keeps llms.txt supplementary and excludes unpublished content", () => {

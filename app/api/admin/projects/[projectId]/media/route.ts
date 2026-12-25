@@ -1,7 +1,4 @@
-import {
-  revalidatePath,
-  revalidateTag,
-} from "next/cache";
+import { isOffline, publishContentChange } from "@/lib/cms-cache";
 
 import {
   requireAdminApi,
@@ -164,47 +161,6 @@ const parseMutation = (
 
   return result as
     AtomicMediaMutation;
-};
-
-const revalidateMedia = async (
-  projectId: string,
-) => {
-  const firebase =
-    createFirebaseAdminClient();
-
-  const project =
-    await firebase
-      .from("projects")
-      .select("slug")
-      .eq(
-        "id",
-        projectId,
-      )
-      .maybeSingle();
-
-  revalidatePath("/");
-  revalidatePath(
-    "/projects",
-  );
-
-  revalidatePath(
-    "/projects/[slug]",
-    "page",
-  );
-
-  if (
-    typeof project.data?.slug ===
-    "string"
-  ) {
-    revalidatePath(
-      `/projects/${project.data.slug}`,
-    );
-  }
-
-  revalidateTag(
-    "public-cms-projects",
-    "max",
-  );
 };
 
 const executeMutation =
@@ -467,9 +423,11 @@ const executeMutation =
       request,
     });
 
-    await revalidateMedia(
-      projectId,
-    );
+    publishContentChange(["project_media"], {
+      removal:
+        mutation.operation !== "create" &&
+        isOffline(mutation.row),
+    });
 
     return jsonOk({
       row:

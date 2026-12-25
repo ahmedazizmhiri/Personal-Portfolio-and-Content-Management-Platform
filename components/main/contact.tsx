@@ -44,10 +44,8 @@ export const Contact = ({
         </p>
 
         <p className="mt-3 text-sm leading-7 text-gray-400">
-          For marketing analytics, commercial analytics, business
-          intelligence, automation or data operations conversations,
-          reach out through the form or one of the professional links
-          below.
+          Tell me about your hotel or travel project, or the role you want to
+          fill.
         </p>
 
         <DeferredContactForm recipient={profile.email} />

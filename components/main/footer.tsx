@@ -60,7 +60,7 @@ export const Footer = ({
 
           {groupedLinks.freelance.length > 0 ? (
             <div className="mt-2 flex flex-col gap-2 md:items-end">
-              <span className="text-xs font-semibold uppercase tracking-[0.18em] text-gray-500">
+              <span className="text-xs font-semibold uppercase tracking-[0.18em] text-gray-400">
                 Freelance
               </span>
 

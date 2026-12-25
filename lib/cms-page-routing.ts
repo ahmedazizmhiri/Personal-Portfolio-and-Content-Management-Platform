@@ -6,28 +6,19 @@ export type CmsPageRouteResolution =
       page: PageContent;
     }
   | {
-      mode: "legacy-fallback" | "not-found";
+      mode: "not-found";
       page: null;
     };
 
-type PageRegistrySnapshot = Pick<PortfolioContent, "delivery" | "pages">;
-
 /**
- * Resolves a code-owned route against the CMS publication registry.
- *
- * A failed registry read may use the repository fallback so a transient CMS
- * outage does not take the portfolio offline. A successful read is
- * authoritative: missing or unpublished rows fail closed, while published
- * rows render only their controlled Page Builder sections.
+ * Resolves a code-owned route against the CMS publication registry. Missing or
+ * unpublished pages fail closed. An unreadable CMS never reaches this point:
+ * the content loader throws and the last good page stays online.
  */
 export const resolveCmsPageRoute = (
-  content: PageRegistrySnapshot,
+  content: Pick<PortfolioContent, "pages">,
   pageKey: string,
 ): CmsPageRouteResolution => {
-  if (content.delivery.pages === "failed") {
-    return { mode: "legacy-fallback", page: null };
-  }
-
   const page =
     content.pages.find(
       (candidate) =>

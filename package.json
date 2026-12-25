@@ -29,23 +29,13 @@
     "email": "mhiriaziz13@gmail.com",
     "url": "https://linkedin.com/in/ahmed-aziz-mhiri"
   },
-  "description": "Portfolio of Ahmed Aziz Mhiri, Marketing & Commercial Analyst and Digital Transformation Project Manager combining Business Intelligence, Big Data, AI, CRM automation and engineering for measurable business outcomes.",
+  "description": "Portfolio of Ahmed Aziz Mhiri: digital transformation for travel and tourism.",
   "keywords": [
     "Ahmed Aziz Mhiri",
-    "marketing & commercial analytics",
-    "marketing & commercial analyst",
-    "business intelligence",
-    "big data analytics",
-    "artificial intelligence",
     "digital transformation",
-    "digital transformation project manager",
-    "CRM & marketing automation",
-    "customer insights",
-    "process automation",
-    "Next.js",
+    "travel and tourism",
     "portfolio",
-    "framer motion",
-    "tailwindcss"
+    "Next.js"
   ],
   "license": "MIT",
   "engines": {

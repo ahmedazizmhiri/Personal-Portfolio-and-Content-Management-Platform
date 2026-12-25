@@ -1,7 +1,4 @@
-import {
-  revalidatePath,
-  revalidateTag,
-} from "next/cache";
+import { publishContentChange } from "@/lib/cms-cache";
 
 import {
   requireAdminApi,
@@ -91,57 +88,6 @@ const mutationErrorResponse = (
         500,
         "server_error",
       );
-  }
-};
-
-const revalidateSlugPaths = (
-  previousSlug: string,
-  newSlug: string,
-) => {
-  revalidatePath("/");
-  revalidatePath(
-    "/projects",
-  );
-
-  revalidatePath(
-    "/projects/[slug]",
-    "page",
-  );
-
-  if (
-    previousSlug
-  ) {
-    revalidatePath(
-      `/projects/${previousSlug}`,
-    );
-  }
-
-  if (
-    newSlug
-  ) {
-    revalidatePath(
-      `/projects/${newSlug}`,
-    );
-  }
-
-  revalidatePath(
-    "/sitemap.xml",
-  );
-
-  revalidatePath(
-    "/llms.txt",
-  );
-
-  for (
-    const tag of [
-      "public-cms-projects",
-      "public-cms-presentation",
-    ]
-  ) {
-    revalidateTag(
-      tag,
-      "max",
-    );
   }
 };
 
@@ -370,10 +316,7 @@ export async function PATCH(
       request,
     });
 
-    revalidateSlugPaths(
-      previousSlug,
-      newSlug,
-    );
+    publishContentChange(["projects"]);
   }
 
   return jsonOk({

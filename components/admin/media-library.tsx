@@ -96,14 +96,9 @@ export function MediaLibrary({ initialUploads, request }: MediaLibraryProps) {
       }
     };
 
+    // Uploads and deletions made here update the list directly.
     void loadUploads();
-    const refreshTimer = window.setInterval(() => {
-      void loadUploads();
-    }, 30_000);
-    return () => {
-      window.clearInterval(refreshTimer);
-      controller.abort();
-    };
+    return () => controller.abort();
   }, [request]);
 
   const upload = async (event: FormEvent<HTMLFormElement>) => {

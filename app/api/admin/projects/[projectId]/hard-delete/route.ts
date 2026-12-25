@@ -1,7 +1,4 @@
-import {
-  revalidatePath,
-  revalidateTag,
-} from "next/cache";
+import { publishContentChange } from "@/lib/cms-cache";
 
 import type {
   SecureUploadBucket,
@@ -800,49 +797,6 @@ const markFailed = async ({
   });
 };
 
-const revalidateDeletedProject = (
-  slug: string,
-) => {
-  revalidatePath("/");
-  revalidatePath(
-    "/admin",
-  );
-  revalidatePath(
-    "/projects",
-  );
-
-  revalidatePath(
-    "/projects/[slug]",
-    "page",
-  );
-
-  if (slug) {
-    revalidatePath(
-      `/projects/${slug}`,
-    );
-  }
-
-  revalidatePath(
-    "/sitemap.xml",
-  );
-
-  revalidatePath(
-    "/llms.txt",
-  );
-
-  for (
-    const tag of [
-      "public-cms-projects",
-      "public-cms-presentation",
-    ]
-  ) {
-    revalidateTag(
-      tag,
-      "max",
-    );
-  }
-};
-
 export async function DELETE(
   request: Request,
   context: RouteContext,
@@ -1579,9 +1533,7 @@ export async function DELETE(
     request,
   });
 
-  revalidateDeletedProject(
-    deletedSlug,
-  );
+  publishContentChange(["projects", "project_sections"]);
 
   return jsonOk({
     phase:

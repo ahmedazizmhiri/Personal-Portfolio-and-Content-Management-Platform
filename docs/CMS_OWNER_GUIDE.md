@@ -67,3 +67,12 @@ Storage URLs or HTML into content fields.
 2. Review the timestamp and previous values.
 3. Restore the intended revision, then preview the canonical public page.
 4. Recheck the publication checklist before leaving the entry published.
+
+## How a change reaches the site
+
+- Each CMS collection is read from Firestore once and kept in the site's cache. Saving an entry refreshes only the collection you edited, and the public pages follow within a few seconds.
+- Hiding, archiving or deleting something removes it from the site immediately.
+- If Firestore does not answer (for example when the free daily read limit is reached), visitors keep seeing the last good version of every page. The site tries again every few minutes.
+- A deployment made while Firestore is unavailable starts from `data/content-snapshot.ts`, then switches to the CMS content by itself.
+- The free plan allows 50,000 document reads per day and resets at midnight Pacific time. Visits to the site no longer count towards it; only CMS work does.
+

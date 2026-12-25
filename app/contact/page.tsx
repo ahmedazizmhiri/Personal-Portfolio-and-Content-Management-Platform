@@ -1,4 +1,4 @@
-export const revalidate = 60;
+export const revalidate = 3600;
 
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
@@ -61,7 +61,7 @@ export default async function ContactPage() {
         title={page?.title || "Contact Ahmed Aziz Mhiri"}
         description={
           page?.seoDescription ||
-          "Contact Ahmed Aziz Mhiri about Marketing & Commercial Analytics, Business Intelligence, Digital Transformation, automation and selected freelance opportunities."
+          "Tell me about your hotel or travel project, or the role you want to fill."
         }
         links={[
           { href: "/projects", label: "View selected proof" },

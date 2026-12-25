@@ -31,10 +31,27 @@ export const assertCollection = (table: string) => {
   if (!(collectionNames as readonly string[]).includes(table)) throw new Error("Unknown collection.");
 };
 export type Equality = readonly [string, unknown];
-export const loadCollection = async (table: string, transaction?: Transaction, equality?: Equality): Promise<Row[]> => {
+/** One server-side filter: a field equal to a value, or to any of a few values. */
+export type Narrowing = { equality?: Equality; membership?: readonly [string, readonly unknown[]]; limit?: number };
+/** Firestore accepts at most 30 values in an "in" filter. */
+const MAX_MEMBERSHIP_VALUES = 30;
+// Every document Firestore returns counts towards the daily read quota, so the
+// filter that matches the fewest documents is sent to the server and the others
+// run in memory. One filter per query never needs a composite index.
+const selectiveFields = ["id", "token_hash", "sha256", "submission_id", "public_url", "old_slug", "slug", "record_id", "project_section_id", "page_section_id", "project_id", "page_id", "user_id"];
+const selectivity = (field: string) => {
+  const rank = selectiveFields.indexOf(field);
+  return rank === -1 ? selectiveFields.length : rank;
+};
+export const loadCollection = async (table: string, transaction?: Transaction, narrowing: Narrowing = {}): Promise<Row[]> => {
   assertCollection(table);
+  const { equality, membership, limit = MAX_COLLECTION_ROWS + 1 } = narrowing;
+  if (limit <= 0 || (!equality && membership && membership[1].length === 0)) return [];
   const collection = firestore().collection(table);
-  const query = (equality ? collection.where(equality[0], "==", equality[1]) : collection).limit(MAX_COLLECTION_ROWS + 1);
+  const filtered = equality ? collection.where(equality[0], "==", equality[1])
+    : membership ? collection.where(membership[0], "in", [...membership[1]])
+      : collection;
+  const query = filtered.limit(Math.min(limit, MAX_COLLECTION_ROWS + 1));
   const snapshot = transaction ? await transaction.get(query) : await query.get();
   if (snapshot.size > MAX_COLLECTION_ROWS) throw new Error(`Collection ${table} exceeds the portfolio query limit.`);
   return snapshot.docs.map((doc) => doc.data());
@@ -99,12 +116,21 @@ export class CollectionQuery<T = Row[]> implements PromiseLike<DataResult<T>> {
   private conflict = "";
   private result?: Promise<DataResult<T>>;
   private equality?: Equality;
-  constructor(private table: string, private publicOnly: boolean, private read: (table: string, equality?: Equality) => Promise<Row[]>) { assertCollection(table); }
+  private membership?: readonly [string, readonly unknown[]];
+  constructor(private table: string, private publicOnly: boolean, private read: (table: string, narrowing?: Narrowing) => Promise<Row[]>) { assertCollection(table); }
   select(columns = "*", _options?: unknown) { this.columns = columns; return this; }
-  eq(field: string, value: unknown) { this.equality ??= [field, value]; this.filters.push((row) => row[field] === value); return this; }
+  eq(field: string, value: unknown) {
+    if (value !== undefined && (!this.equality || selectivity(field) < selectivity(this.equality[0]))) this.equality = [field, value];
+    this.filters.push((row) => row[field] === value);
+    return this;
+  }
   neq(field: string, value: unknown) { this.filters.push((row) => row[field] != null && row[field] !== value); return this; }
   is(field: string, value: unknown) { this.filters.push((row) => value === null ? row[field] == null : row[field] === value); return this; }
-  in(field: string, values: unknown[]) { this.filters.push((row) => values.includes(row[field])); return this; }
+  in(field: string, values: unknown[]) {
+    if (values.length <= MAX_MEMBERSHIP_VALUES && values.every((value) => value !== undefined && value !== null) && (!this.membership || selectivity(field) < selectivity(this.membership[0]))) this.membership = [field, values];
+    this.filters.push((row) => values.includes(row[field]));
+    return this;
+  }
   gt(field: string, value: string | number) { this.filters.push((row) => row[field] != null && row[field] > value); return this; }
   gte(field: string, value: string | number) { this.filters.push((row) => row[field] != null && row[field] >= value); return this; }
   lt(field: string, value: string | number) { this.filters.push((row) => row[field] != null && row[field] < value); return this; }
@@ -118,13 +144,22 @@ export class CollectionQuery<T = Row[]> implements PromiseLike<DataResult<T>> {
   update(values: Row) { this.operation = "update"; this.values = [values]; return this; }
   upsert(values: Row | Row[], options?: { onConflict?: string }) { this.operation = "upsert"; this.values = Array.isArray(values) ? values : [values]; this.conflict = options?.onConflict ?? ""; return this; }
   delete() { this.operation = "delete"; return this; }
+  private narrowing(): Narrowing {
+    const { equality } = this;
+    const membership = equality ? undefined : this.membership;
+    // The row limit can only go to the server when nothing is left to filter or
+    // sort here. Checking that one row exists must cost one read, not thousands.
+    const serverFilters = equality || membership ? 1 : 0;
+    const complete = this.filters.length === serverFilters && this.orders.length === 0;
+    return { equality, membership, ...(complete && this.maxRows < MAX_COLLECTION_ROWS ? { limit: this.maxRows } : {}) };
+  }
   private async execute(): Promise<DataResult<T>> {
     try {
       if (this.publicOnly && this.operation !== "read") throw Object.assign(new Error("Public writes are denied."), { code: "permission-denied" });
       let rows: Row[];
       const matches = (row: Row) => this.filters.every((filter) => filter(row));
       if (this.operation === "read") {
-        rows = (await this.read(this.table, this.equality)).filter(matches);
+        rows = (await this.read(this.table, this.narrowing())).filter(matches);
         if (this.publicOnly) {
           const allowed = await Promise.all(rows.map((row) => publicRowAllowed(this.table, row, this.read)));
           rows = rows.filter((_, index) => allowed[index]);
@@ -141,12 +176,13 @@ export class CollectionQuery<T = Row[]> implements PromiseLike<DataResult<T>> {
         rows = await firestore().runTransaction(async (transaction) => {
           const insertEquality: Equality | undefined = this.operation === "insert" && this.values.length === 1
             ? this.table === "contact_messages" && this.values[0].submission_id ? ["submission_id", this.values[0].submission_id]
-              : this.table === "uploads" ? ["bucket", this.values[0].bucket] : undefined
+              : this.table === "uploads" ? ["path", this.values[0].path]
+                : this.table === "admin_remembered_devices" ? ["token_hash", this.values[0].token_hash] : undefined
             : undefined;
-          const existing = await loadCollection(this.table, transaction, this.equality ?? insertEquality);
+          const existing = await loadCollection(this.table, transaction, { equality: this.equality ?? insertEquality });
           const selected = existing.filter(matches);
           const uploadRelations = this.operation === "delete" && this.table === "uploads"
-            ? (await Promise.all(selected.map((row) => loadCollection("project_uploads", transaction, ["upload_id", row.id])))).flat()
+            ? (await Promise.all(selected.map((row) => loadCollection("project_uploads", transaction, { equality: ["upload_id", row.id] })))).flat()
             : [];
           const changes: Row[] = [];
           const collection = firestore().collection(this.table);
@@ -202,13 +238,18 @@ export class CollectionQuery<T = Row[]> implements PromiseLike<DataResult<T>> {
   }
 }
 
-export const createDataClient = (publicOnly: boolean) => {
+export type TableReader = (table: string) => Promise<Row[]>;
+
+/**
+ * The public client reads whole tables through `readTable` (the shared content
+ * cache in production) and applies filters and publication rules in memory.
+ */
+export const createDataClient = (publicOnly: boolean, readTable: TableReader = (table) => loadCollection(table)) => {
   const reads = new Map<string, Promise<Row[]>>();
-  const read = (table: string, equality?: Equality) => {
-    if (!publicOnly) return loadCollection(table, undefined, equality);
-    const key = `${table}:${JSON.stringify(equality ?? null)}`;
-    if (!reads.has(key)) reads.set(key, loadCollection(table, undefined, equality));
-    return reads.get(key)!;
+  const read = (table: string, narrowing?: Narrowing) => {
+    if (!publicOnly) return loadCollection(table, undefined, narrowing);
+    if (!reads.has(table)) reads.set(table, readTable(table));
+    return reads.get(table)!;
   };
   return { from: (table: string) => new CollectionQuery(table, publicOnly, read) };
 };
