@@ -2,31 +2,29 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
-import { CmsPageSections } from "@/components/main/cms-page-sections";
+import { CmsPageSections } from "@/components/site/page-sections";
 import { fallbackPortfolioContent } from "@/data/fallback-portfolio";
 import type {
   PageContent,
   PageSectionContent,
 } from "@/lib/cms-types";
 
-vi.mock("@/components/main/hero", () => ({
-  Hero: () =>
-    createElement(
-      "section",
-      { "data-mock-block": "hero" },
-      createElement("h1", null, "CMS hero"),
-    ),
+vi.mock("@/components/site/projects", () => ({
+  ProjectWorlds: ({ location }: { location: string }) =>
+    createElement("section", {
+      "data-mock-block": "projects",
+      "data-location": location,
+    }),
 }));
-vi.mock("@/components/main/projects", () => ({
-  Projects: () =>
-    createElement("section", { "data-mock-block": "projects" }),
-}));
-vi.mock("@/components/main/experience", () => ({
+vi.mock("@/components/site/experience", () => ({
   Experience: () =>
     createElement("section", { "data-mock-block": "experience" }),
 }));
-vi.mock("@/components/main/skills", () => ({
-  Skills: ({
+vi.mock("@/components/site/closing", () => ({
+  Closing: () => createElement("section", { "data-mock-block": "cta" }),
+}));
+vi.mock("@/components/site/lists", () => ({
+  Expertise: ({
     showRelatedProjects = false,
     projects = [],
   }: {
@@ -35,20 +33,12 @@ vi.mock("@/components/main/skills", () => ({
   }) =>
     createElement("section", {
       "data-mock-block": "skills",
-      "data-show-related-projects": String(
-        showRelatedProjects,
-      ),
-      "data-project-count": String(
-        projects.length,
-      ),
+      "data-show-related-projects": String(showRelatedProjects),
+      "data-project-count": String(projects.length),
     }),
-}));
-vi.mock("@/components/main/certifications-section", () => ({
-  CertificationsSection: () =>
+  Certifications: () =>
     createElement("section", { "data-mock-block": "certifications" }),
-}));
-vi.mock("@/components/main/volunteering-section", () => ({
-  VolunteeringSection: () =>
+  Volunteering: () =>
     createElement("section", { "data-mock-block": "volunteering" }),
 }));
 
@@ -112,34 +102,62 @@ describe("public controlled block rendering", () => {
     );
 
     expect(markup).toContain('data-layout-variant="compact"');
-    expect(markup).toContain('<h1 class="sr-only">About</h1>');
+    expect(markup).toContain("<h1>About</h1>");
     expect(markup.match(/<h1\b/g)).toHaveLength(1);
     expect(markup).toContain("<p>First concise paragraph.</p>");
     expect(markup).toContain("<p>Second concise paragraph.</p>");
   });
 
-  it("uses the hero H1 without adding a duplicate route heading", () => {
+  it("leaves the heading to pages that show their own", () => {
     const markup = renderToStaticMarkup(
       createElement(CmsPageSections, {
         content: {
           ...fallbackPortfolioContent,
           pages: [
             page([
-              section({
-                sectionType: "hero",
-                title: "Controlled hero",
-                description: "Meaningful hero introduction.",
-              }),
+              section({ id: "intro", description: "Shown by the page itself." }),
+              section({ id: "more", description: "Shown below it." }),
             ]),
           ],
         },
         pageKey: "about",
+        head: false,
+        omit: ["intro"],
       }),
     );
 
-    expect(markup).toContain('data-mock-block="hero"');
-    expect(markup).not.toContain('class="sr-only"');
+    expect(markup).not.toContain("<h1");
+    expect(markup).not.toContain("Shown by the page itself.");
+    expect(markup).toContain("Shown below it.");
+  });
+
+  it("shows all projects in the open sky, below one heading", () => {
+    const markup = renderToStaticMarkup(
+      createElement(CmsPageSections, {
+        content: {
+          ...fallbackPortfolioContent,
+          pages: [
+            {
+              ...page([
+                section({
+                  pageKey: "projects",
+                  sectionType: "projects_grid",
+                  title: "Projects",
+                }),
+              ]),
+              pageKey: "projects",
+              title: "Projects",
+            },
+          ],
+        },
+        pageKey: "projects",
+      }),
+    );
+
+    expect(markup).toContain('class="open-sky"');
+    expect(markup).toContain('data-location="projects_page"');
     expect(markup.match(/<h1\b/g)).toHaveLength(1);
+    expect(markup).not.toContain('class="paper"');
   });
 
   it("omits title-only sections and cards but retains the route H1", () => {
@@ -176,7 +194,10 @@ describe("public controlled block rendering", () => {
       }),
     );
 
-    expect(markup).toBe('<h1 class="sr-only">About</h1>');
+    expect(markup).toContain("<h1>About</h1>");
+    expect(markup).not.toContain("<h2");
+    expect(markup).not.toContain("Empty");
+    expect(markup).not.toContain("No supporting content");
   });
     it("enables dynamic project recommendations only for the CMS expertise skills block", () => {
     const expertiseSection = section({

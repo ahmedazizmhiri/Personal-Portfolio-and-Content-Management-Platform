@@ -1,4 +1,33 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-export const metadata: Metadata = { title: "Page not found", robots: { index: false, follow: false } };
-export default function NotFound() { return <main id="main-content" tabIndex={-1} className="relative z-20 mx-auto flex min-h-screen max-w-3xl flex-col justify-center gap-6 px-6 pt-20 text-center"><p className="Welcome-text">404</p><h1 className="text-4xl font-bold text-white">Page not found</h1><p className="text-gray-300">The requested page does not exist or is no longer available.</p><div className="flex flex-wrap justify-center gap-3"><Link href="/" className="button-primary rounded-lg px-5 py-3 font-semibold text-white">Return home</Link><Link href="/projects" className="button-secondary rounded-lg px-5 py-3 font-semibold">Browse projects</Link><Link href="/contact" className="button-secondary rounded-lg px-5 py-3 font-semibold">Contact Ahmed</Link></div></main>; }
+
+import { PageHead } from "@/components/site/page-head";
+import { SiteShell } from "@/components/site/shell";
+
+export const metadata: Metadata = {
+  title: "Page not found",
+  robots: { index: false, follow: false },
+};
+
+export default function NotFound() {
+  return (
+    <SiteShell>
+      <main id="main-content" tabIndex={-1} className="page">
+        <PageHead
+          title="Page not found"
+          lead="This address leads nowhere. The page may have moved, or never existed."
+          scene="sky"
+        >
+          <p className="actions">
+            <Link href="/" className="button">
+              Return home
+            </Link>
+            <Link href="/projects" className="link">
+              See the projects
+            </Link>
+          </p>
+        </PageHead>
+      </main>
+    </SiteShell>
+  );
+}

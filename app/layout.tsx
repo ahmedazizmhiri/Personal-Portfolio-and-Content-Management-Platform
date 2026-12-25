@@ -1,64 +1,37 @@
-export const revalidate = 3600;
-
 import type { Metadata, Viewport } from "next";
 import type { PropsWithChildren } from "react";
 
-import { AnalyticsConsentProvider } from "@/components/analytics/analytics-consent-provider";
+import { displayFont, textFont } from "@/app/fonts";
 import { ConsentBootstrap } from "@/components/analytics/consent-bootstrap";
-import { DeferredAnalytics } from "@/components/main/deferred-analytics";
-import { DeferredStarBackground } from "@/components/main/deferred-star-background";
-import { Footer } from "@/components/main/footer";
-import { ImageFallbackController } from "@/components/main/image-fallback-controller";
-import { Navbar } from "@/components/main/navbar";
-import { JsonLd } from "@/components/seo/json-ld";
 import { siteConfig } from "@/config";
-import { getPortfolioChromeContent } from "@/lib/cms";
-import { personSchema, websiteSchema } from "@/lib/seo/schema";
-import { cn } from "@/lib/utils";
+import { flightMode } from "@/lib/animations";
 
 import "./globals.css";
 
-export const viewport: Viewport = { themeColor: "#030014" };
+export const viewport: Viewport = {
+  themeColor: "#a5429b",
+  minimumScale: 1,
+};
 export const metadata: Metadata = siteConfig;
-const analyticsEnabled = process.env.VERCEL_ENV === "production";
-const clarityProjectId = process.env.NEXT_PUBLIC_CLARITY_PROJECT_ID;
-const gtmId = process.env.NEXT_PUBLIC_GTM_ID;
 
-export default async function RootLayout({ children }: PropsWithChildren) {
-  const content = await getPortfolioChromeContent();
-
+export default function RootLayout({ children }: PropsWithChildren) {
   return (
-    <html lang="en">
+    <html
+      lang="en"
+      className={`${displayFont.variable} ${textFont.variable}`}
+      data-scroll-behavior="smooth"
+      suppressHydrationWarning
+    >
       <head>
-        <ConsentBootstrap enabled={analyticsEnabled} />
+        <script
+          // Chooses between the 3D view and still images before the first paint.
+          dangerouslySetInnerHTML={{
+            __html: `document.documentElement.dataset.flight=(${flightMode.toString()})()`,
+          }}
+        />
+        <ConsentBootstrap enabled={process.env.VERCEL_ENV === "production"} />
       </head>
-      <body className={cn("bg-[#030014] overflow-y-scroll overflow-x-hidden font-sans")}>
-        <a className="skip-link" href="#main-content">
-          Skip to main content
-        </a>
-        <AnalyticsConsentProvider
-          analyticsEnabled={analyticsEnabled}
-          gtmId={gtmId}
-          clarityProjectId={clarityProjectId}
-        >
-          <JsonLd
-  data={[
-    websiteSchema(),
-    personSchema(content.profile, content.socialLinks),
-  ]}
-/>
-          <DeferredStarBackground />
-          <ImageFallbackController />
-          <Navbar profile={content.profile} navLinks={content.navLinks} />
-          {children}
-          <Footer
-  profile={content.profile}
-  navLinks={content.navLinks}
-  socialLinks={content.socialLinks}
-/>
-          <DeferredAnalytics enabled={analyticsEnabled} />
-        </AnalyticsConsentProvider>
-      </body>
+      <body>{children}</body>
     </html>
   );
 }

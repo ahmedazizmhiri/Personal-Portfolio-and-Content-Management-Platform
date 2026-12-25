@@ -1,0 +1,1725 @@
+/*
+ * Public site.
+ *
+ * Everything takes place in one evening sky: sunset colours above, violet night
+ * below, white paper for reading. The 3D view brings the other colours.
+ *
+ * Layers, from back to front: still image (0), 3D view (1), shade behind text
+ * (2), text and paper (3), cloud between far places (4), route (5), header (50).
+ */
+
+.site {
+  --night: 52 14 86;
+  /* Wide surfaces are never fully opaque: Chrome then cuts the canvas behind
+     them, and leaves a black strip at the other end of it. */
+  --dusk: rgb(var(--night) / 0.996);
+  --paper: rgb(255 255 255 / 0.996);
+  --plum: #4a1470;
+  --rose: #c22a5c;
+  --ink: #2c0c49;
+  --line: rgb(74 20 112 / 0.2);
+  --bar: 4.75rem;
+  --gutter: clamp(1.25rem, 5vw, 5.5rem);
+  --display: var(--font-display), "Eurostile", "Arial", sans-serif;
+  --move: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  color: #fff;
+  font-family: var(--font-text), "Verdana", sans-serif;
+  font-size: 1.0625rem;
+  line-height: 1.6;
+  min-height: 100svh;
+}
+
+html:has(.site) {
+  background: linear-gradient(#a5429b, #ee6f86 45%, #ffb884) fixed #d4577f;
+  scroll-padding-top: 5.5rem;
+}
+
+body:has(.site) {
+  overflow-x: clip;
+}
+
+.unbroken {
+  white-space: nowrap;
+}
+
+.site :where(h1, h2, h3, dt, .bar-name, .foot-name, .worlds-name) {
+  font-family: var(--display);
+  font-stretch: 106%;
+  font-weight: 660;
+  letter-spacing: -0.016em;
+  line-height: 1.06;
+  text-wrap: balance;
+}
+
+.site :where(p, dd, li) {
+  text-wrap: pretty;
+}
+
+.site :where(a, button, input, textarea, [tabindex]):focus-visible {
+  border-radius: 4px;
+  outline: 3px solid currentcolor;
+  outline-offset: 4px;
+}
+
+.site :where(main, section):focus {
+  outline: none;
+}
+
+.site .skip-link {
+  background: #fff;
+  border-radius: 0 0 10px 10px;
+  color: var(--plum);
+  top: 0;
+}
+
+/* -------------------------------------------------------------- the sky */
+
+.still,
+.sky {
+  height: 100lvh;
+  inset: 0 0 auto;
+  position: fixed;
+  width: 100%;
+}
+
+.still {
+  pointer-events: none;
+  z-index: 0;
+}
+
+.still img {
+  height: 100%;
+  object-fit: cover;
+  width: 100%;
+}
+
+.sky {
+  z-index: 1;
+}
+
+.sky canvas {
+  cursor: grab;
+  display: block;
+  height: 100%;
+  opacity: 0;
+  touch-action: pan-y;
+  transition: opacity 420ms;
+  width: 100%;
+}
+
+.sky canvas:active {
+  cursor: grabbing;
+}
+
+.sky[data-live] canvas {
+  opacity: 1;
+}
+
+.veil {
+  background: linear-gradient(#e78aa8, #ffc7a6);
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+  position: fixed;
+  transition: opacity 400ms;
+  z-index: 4;
+}
+
+[data-veil] .veil {
+  opacity: 1;
+}
+
+/* The sky stays reachable between the texts: visitors can turn the worlds. */
+.site main,
+.head,
+.open-sky,
+.words {
+  pointer-events: none;
+}
+
+.words > *,
+.open-sky > header > *,
+.worlds a,
+.route a,
+.paper,
+.onward,
+.foot {
+  pointer-events: auto;
+}
+
+/* --------------------------------------------------------------- pieces */
+
+.button,
+.link {
+  align-items: center;
+  display: inline-flex;
+  min-height: 2.75rem;
+}
+
+.button {
+  background: #fff;
+  border-radius: 999px;
+  color: var(--plum);
+  font-weight: 700;
+  justify-content: center;
+  min-height: 3.25rem;
+  padding: 0.5rem 1.7rem;
+  text-shadow: none;
+  transition:
+    background-color 160ms,
+    color 160ms,
+    scale 160ms var(--move);
+}
+
+.button:hover {
+  background: var(--plum);
+  color: #fff;
+}
+
+.button:active {
+  scale: 0.97;
+}
+
+.button:disabled {
+  background: #ded2e6;
+  color: #5b4470;
+  cursor: not-allowed;
+}
+
+.link {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.3em;
+}
+
+.link:hover {
+  text-decoration-thickness: 3px;
+}
+
+.actions {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.6rem;
+}
+
+.lead {
+  font-size: clamp(1.0625rem, 0.95rem + 0.42vw, 1.3125rem);
+  line-height: 1.55;
+  max-width: 34em;
+}
+
+.world-picture {
+  height: auto;
+  user-select: none;
+  width: 100%;
+}
+
+/* --------------------------------------------------------------- header */
+
+.bar {
+  align-items: center;
+  display: flex;
+  gap: 1rem;
+  height: var(--bar);
+  inset: 0 0 auto;
+  padding-inline: var(--gutter);
+  position: fixed;
+  text-shadow: 0 1px 12px rgb(var(--night) / 0.75);
+  z-index: 50;
+}
+
+.bar::before {
+  background: var(--dusk);
+  content: "";
+  inset: 0;
+  opacity: 0;
+  position: absolute;
+  transition: opacity 200ms;
+  z-index: -1;
+}
+
+/* A little shade, so that the links can be read on a bright sky. */
+.bar::after {
+  background: linear-gradient(rgb(var(--night) / 0.62), transparent);
+  content: "";
+  height: 7.5rem;
+  inset: 0 0 auto;
+  pointer-events: none;
+  position: absolute;
+  z-index: -2;
+}
+
+[data-scrolled] .bar::before {
+  opacity: 1;
+}
+
+.bar-name {
+  font-size: 1.1875rem;
+  margin-right: auto;
+  padding-block: 0.6rem;
+  transition:
+    opacity 260ms,
+    visibility 260ms;
+  white-space: nowrap;
+}
+
+/* The name stands in the sky already. */
+[data-takeoff] .bar-name {
+  opacity: 0;
+  visibility: hidden;
+}
+
+.bar-links {
+  display: none;
+  gap: 0.4rem;
+}
+
+.bar-links a {
+  padding: 0.6rem 0.75rem;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.4em;
+}
+
+.bar-links a:is(:hover, [aria-current]) {
+  text-decoration-line: underline;
+}
+
+.bar-links a[aria-current] {
+  font-weight: 700;
+}
+
+.bar-pause {
+  display: grid;
+  height: 2.75rem;
+  place-items: center;
+  width: 2.75rem;
+}
+
+.bar-pause svg {
+  fill: currentcolor;
+  filter: drop-shadow(0 1px 6px rgb(var(--night) / 0.6));
+  width: 1.15rem;
+}
+
+.bar-pause:hover {
+  background: rgb(var(--night) / 0.35);
+  border-radius: 50%;
+}
+
+.menu-toggle {
+  display: grid;
+  height: 2.75rem;
+  margin-right: -0.6rem;
+  place-items: center;
+  width: 2.75rem;
+}
+
+.menu-toggle span,
+.menu-toggle span::after {
+  background: #fff;
+  border-radius: 2px;
+  content: "";
+  display: block;
+  height: 3px;
+  transition:
+    rotate 200ms var(--move),
+    translate 200ms var(--move);
+  width: 1.6rem;
+}
+
+.menu-toggle span {
+  translate: 0 -4px;
+}
+
+.menu-toggle span::after {
+  translate: 0 9px;
+}
+
+.menu-toggle[aria-expanded="true"] span {
+  rotate: 45deg;
+  translate: 0;
+}
+
+.menu-toggle[aria-expanded="true"] span::after {
+  rotate: -90deg;
+  translate: 0;
+}
+
+.menu-layer {
+  inset: 0;
+  position: fixed;
+  z-index: -1;
+}
+
+.menu-backdrop {
+  background: rgb(var(--night) / 0.6);
+  inset: 0;
+  position: absolute;
+  width: 100%;
+}
+
+.menu-panel {
+  background: var(--dusk);
+  display: grid;
+  max-height: 100%;
+  overflow-y: auto;
+  padding: calc(var(--bar) + 0.25rem) var(--gutter) 2rem;
+  position: relative;
+  text-shadow: none;
+}
+
+.menu-panel a {
+  border-bottom: 1px solid rgb(255 255 255 / 0.25);
+  font-family: var(--display);
+  font-size: 1.75rem;
+  font-weight: 620;
+  line-height: 1.2;
+  padding-block: 0.75rem;
+}
+
+.menu-panel a[aria-current] {
+  text-decoration: underline;
+  text-decoration-thickness: 3px;
+  text-underline-offset: 0.25em;
+}
+
+/* ----------------------------------------------- the story, as pictures */
+
+.panel {
+  align-content: end;
+  display: grid;
+  isolation: isolate;
+  min-height: 100svh;
+  padding: 5rem var(--gutter) 6.75rem;
+  position: relative;
+  z-index: 3;
+}
+
+.panel .still {
+  height: 100%;
+  position: absolute;
+  z-index: -2;
+}
+
+.panel::before,
+.head::before {
+  background: linear-gradient(
+    0deg,
+    rgb(var(--night) / 0.88),
+    rgb(var(--night) / 0.62) 36%,
+    rgb(var(--night) / 0.34) 58%,
+    transparent 76%
+  );
+  content: "";
+  inset: 0;
+  pointer-events: none;
+  position: absolute;
+  z-index: -1;
+}
+
+/* Behind the route. */
+.panel::after {
+  background: linear-gradient(0deg, rgb(var(--night) / 0.62), transparent 17%);
+  content: "";
+  inset: 0;
+  pointer-events: none;
+  position: absolute;
+  z-index: -1;
+}
+
+.words {
+  text-shadow: 0 1px 14px rgb(var(--night) / 0.7);
+}
+
+.words h2,
+.words h1 {
+  text-shadow: 0 2px 28px rgb(var(--night) / 0.5);
+}
+
+.words h2 {
+  font-size: clamp(1.9rem, 1.2rem + 3vw, 3rem);
+  letter-spacing: -0.02em;
+  line-height: 1.03;
+}
+
+.words p {
+  font-size: clamp(1.0625rem, 0.95rem + 0.42vw, 1.3125rem);
+  line-height: 1.55;
+  margin-top: 1.1rem;
+}
+
+.words p:has(> .link, > .button) {
+  margin-top: 0.6rem;
+}
+
+.words .actions:has(.button) {
+  margin-top: 1.1rem;
+}
+
+.opening .panel {
+  justify-items: center;
+  text-align: center;
+}
+
+.opening h1 {
+  font-size: clamp(1.7rem, 1.2rem + 1.5vw, 2.75rem);
+}
+
+.opening .words p {
+  margin-top: 0.5rem;
+}
+
+.opening .button {
+  margin-top: 1rem;
+}
+
+/* ----------------------------------------------- the story, as a flight */
+
+/* Right after a phone is turned, the small plane of the route still has its old
+   place. Outside the screen it would make the browser zoom out. */
+.story {
+  overflow-x: clip;
+}
+
+[data-flight="live"] .trip {
+  height: calc(var(--screens) * 100svh);
+  position: relative;
+}
+
+[data-flight="live"] .chapter {
+  height: calc(var(--length) * 100svh);
+  left: 0;
+  position: absolute;
+  right: 0;
+  top: calc(var(--from) * 100svh);
+}
+
+[data-flight="live"] .panel {
+  height: 100svh;
+  position: sticky;
+  top: 0;
+}
+
+[data-flight="live"] .panel .still,
+[data-flight="live"] .panel::before,
+[data-flight="live"] .panel::after {
+  display: none;
+}
+
+/* Shade behind the text, on the side where it stands. */
+[data-flight="live"] :is(.story, .trip)::before,
+[data-flight="live"] :is(.story, .trip)::after {
+  content: "";
+  inset: 0;
+  pointer-events: none;
+  position: fixed;
+  z-index: 2;
+}
+
+.story::before,
+.story::after {
+  background: linear-gradient(
+    0deg,
+    rgb(var(--night) / 0.88),
+    rgb(var(--night) / 0.6) 34%,
+    transparent 60%
+  );
+}
+
+.story::before {
+  opacity: var(--left, 0);
+}
+
+.story::after {
+  opacity: var(--right, 0);
+}
+
+.trip::before {
+  background: linear-gradient(
+    0deg,
+    rgb(var(--night) / 0.78),
+    rgb(var(--night) / 0.42) 24%,
+    transparent 50%
+  );
+  opacity: var(--low, 1);
+}
+
+.trip::after {
+  background: linear-gradient(0deg, rgb(var(--night) / 0.7), transparent 18%);
+  opacity: calc(1 - var(--low, 1));
+}
+
+/* ---------------------------------------------------------- the route */
+
+.route {
+  bottom: clamp(0.9rem, 2.6svh, 1.7rem);
+  height: 3.2rem;
+  margin: -4.9rem auto 1.7rem;
+  max-width: calc(100vw - 2.5rem);
+  position: sticky;
+  text-shadow: 0 1px 10px rgb(var(--night) / 0.85);
+  width: 46rem;
+  z-index: 5;
+}
+
+.route ul {
+  display: flex;
+  justify-content: space-between;
+  position: relative;
+}
+
+.route ul::before {
+  border-top: 2px dashed rgb(255 255 255 / 0.75);
+  content: "";
+  inset: 0.55rem 1.2rem auto;
+  position: absolute;
+}
+
+.route a {
+  display: grid;
+  font-size: 0.875rem;
+  gap: 0.5rem;
+  grid-template-columns: 100%;
+  justify-items: center;
+  line-height: 1.4;
+  min-height: 2.75rem;
+  position: relative;
+  white-space: nowrap;
+  width: 2.4rem;
+}
+
+.route a::before {
+  background: #fff;
+  border-radius: 50%;
+  content: "";
+  height: 0.8rem;
+  margin-top: 0.17rem;
+  width: 0.8rem;
+}
+
+.route a:not([aria-current]) {
+  color: transparent;
+  text-shadow: none;
+}
+
+.route a[aria-current] {
+  font-weight: 700;
+}
+
+.route-plane {
+  fill: #fff;
+  filter: drop-shadow(0 2px 5px rgb(var(--night) / 0.6));
+  left: -1.15rem;
+  pointer-events: none;
+  position: absolute;
+  top: -0.62rem;
+  width: 2.3rem;
+}
+
+/* ---------------------------------------------------------- inner pages */
+
+.head {
+  align-content: end;
+  display: grid;
+  min-height: 84svh;
+  padding: calc(var(--bar) + 30svh) var(--gutter) 2.5rem;
+  position: relative;
+}
+
+/* Behind the text wherever it scrolls, so it stays with the view. */
+.head::before {
+  height: 100lvh;
+  inset: 0 0 auto;
+  position: fixed;
+  z-index: 2;
+}
+
+.head .words {
+  position: relative;
+  z-index: 3;
+}
+
+.words h1 {
+  font-size: clamp(2.1rem, 1.35rem + 3.4vw, 4.6rem);
+  letter-spacing: -0.022em;
+  line-height: 1.02;
+}
+
+.words h1[data-long] {
+  font-size: clamp(1.85rem, 1.3rem + 2.4vw, 3.5rem);
+}
+
+.opening .words h1 {
+  font-size: clamp(1.7rem, 1.2rem + 1.5vw, 2.75rem);
+  line-height: 1.08;
+}
+
+.words h1 small {
+  display: block;
+  font-size: max(0.42em, 1.1875rem);
+  font-weight: 480;
+  letter-spacing: 0;
+  line-height: 1.3;
+  margin-top: 0.55em;
+}
+
+/* White paper, for reading. */
+.paper {
+  background: var(--paper);
+  color: var(--ink);
+  padding: clamp(1rem, 4vh, 3rem) var(--gutter);
+  position: relative;
+  z-index: 3;
+}
+
+.paper + .paper {
+  padding-top: 0;
+}
+
+.paper > section,
+.paper > dl {
+  padding-block: clamp(1.75rem, 5vh, 3.5rem);
+}
+
+.paper :where(h2) {
+  color: var(--plum);
+  font-size: clamp(1.75rem, 1.25rem + 2vw, 3rem);
+  letter-spacing: -0.02em;
+  margin-bottom: 1.4rem;
+}
+
+.paper :where(h3) {
+  font-size: clamp(1.2rem, 1.05rem + 0.6vw, 1.55rem);
+  line-height: 1.16;
+}
+
+/* The page of all projects never leaves the sky. */
+.open-sky {
+  min-height: 100svh;
+  padding: calc(var(--bar) + 2vh) 0 6rem;
+  position: relative;
+}
+
+.open-sky > :not(.still) {
+  position: relative;
+  z-index: 3;
+}
+
+.open-sky::before {
+  background: linear-gradient(transparent, rgb(var(--night) / 0.38) 62%);
+  content: "";
+  height: 100lvh;
+  inset: 0 0 auto;
+  pointer-events: none;
+  position: fixed;
+  z-index: 2;
+}
+
+.open-sky > header {
+  padding-inline: var(--gutter);
+  text-shadow: 0 2px 28px rgb(var(--night) / 0.5);
+}
+
+.open-sky h1 {
+  font-size: clamp(2.4rem, 1.35rem + 4vw, 5rem);
+  letter-spacing: -0.022em;
+}
+
+.open-sky .worlds {
+  padding-inline: var(--gutter);
+}
+
+/* --------------------------------------------------------------- worlds */
+
+.worlds ul {
+  display: grid;
+  gap: 2.25rem 1.25rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-top: 1.5rem;
+}
+
+.worlds a {
+  display: grid;
+  justify-items: center;
+  line-height: 1.4;
+  text-align: center;
+}
+
+.open-sky .worlds a {
+  text-shadow: 0 1px 14px rgb(var(--night) / 0.9);
+}
+
+/* The pictures have air above the scenery, so rows can move up a little. */
+.worlds .world-picture {
+  animation: hover-in-air 7s ease-in-out infinite alternate;
+  margin-top: -9%;
+  transition: scale 500ms var(--move);
+}
+
+.worlds li:nth-child(2n) .world-picture {
+  animation-delay: -2.6s;
+}
+
+.worlds li:nth-child(3n) .world-picture {
+  animation-delay: -5.1s;
+}
+
+@keyframes hover-in-air {
+  from {
+    translate: 0 0.35rem;
+  }
+
+  to {
+    translate: 0 -0.45rem;
+  }
+}
+
+.worlds a:is(:hover, :focus-visible) .world-picture {
+  scale: 1.07;
+}
+
+.worlds-name {
+  font-size: clamp(1.1rem, 0.85rem + 0.9vw, 1.55rem);
+  margin-block: 0.5rem 0.25rem;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.22em;
+}
+
+.worlds a:is(:hover, :focus-visible) .worlds-name {
+  text-decoration-line: underline;
+}
+
+.project-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.75rem;
+  margin-top: 0.9rem;
+}
+
+.project-links a {
+  align-items: center;
+  display: flex;
+  font-weight: 700;
+  gap: 0.75rem;
+  min-height: 2.75rem;
+}
+
+.project-links .world-picture {
+  flex: none;
+  width: 3.75rem;
+}
+
+.project-links a:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.3em;
+}
+
+/* ---------------------------------------------------------------- lists */
+
+.career ol > li,
+.ledger-list dl > div,
+.card-list > li {
+  border-top: 1px solid var(--line);
+  display: grid;
+  gap: 0.5rem 3rem;
+  padding-block: 1.5rem;
+}
+
+.career-when {
+  color: var(--rose);
+  font-weight: 700;
+}
+
+.career h3 small {
+  display: block;
+  font-size: max(0.76em, 1.0625rem);
+  font-weight: 480;
+  letter-spacing: 0;
+  line-height: 1.35;
+  margin-top: 0.3em;
+}
+
+.career-where {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.25rem;
+  margin-top: 0.35rem;
+}
+
+.career-where span:first-child {
+  font-weight: 700;
+}
+
+.career ol ul {
+  margin-top: 0.7rem;
+  max-width: 40em;
+}
+
+.career ol ul li + li {
+  margin-top: 0.4rem;
+}
+
+.ledger-list dt {
+  font-size: clamp(1.2rem, 1.05rem + 0.6vw, 1.55rem);
+  line-height: 1.16;
+}
+
+.ledger-list dt span {
+  display: block;
+  font-family: var(--font-text), sans-serif;
+  font-size: 1.0625rem;
+  font-weight: 400;
+  letter-spacing: 0;
+  line-height: 1.5;
+  margin-top: 0.4rem;
+}
+
+.ledger-list dd {
+  max-width: 40em;
+}
+
+.ledger-list dd img {
+  border-radius: 6px;
+  height: auto;
+  margin-bottom: 1rem;
+  max-width: min(100%, 26rem);
+}
+
+.prose > p {
+  max-width: 40em;
+}
+
+.prose > p + p {
+  margin-top: 1rem;
+}
+
+.prose .lead,
+.cards .lead {
+  margin-bottom: 1.5rem;
+}
+
+.card-list {
+  display: grid;
+  gap: 1rem 3rem;
+}
+
+.card-list img {
+  border-radius: 6px;
+  height: auto;
+  width: 100%;
+}
+
+.card-note {
+  color: var(--rose);
+  font-weight: 700;
+}
+
+.stats dl {
+  display: grid;
+  gap: 2rem;
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+}
+
+.stats dl > div {
+  display: flex;
+  flex-direction: column-reverse;
+}
+
+.stats dd {
+  color: var(--plum);
+  font-family: var(--display);
+  font-size: clamp(2.4rem, 1.6rem + 2.4vw, 4rem);
+  font-weight: 660;
+  line-height: 1;
+  margin-bottom: 0.4rem;
+}
+
+.stats dt {
+  font-family: inherit;
+  font-size: 1.0625rem;
+  font-weight: 400;
+  letter-spacing: 0;
+  line-height: 1.5;
+}
+
+.closing .lead {
+  margin-block: 0 1.25rem;
+}
+
+.paper .button {
+  background: var(--plum);
+  color: #fff;
+}
+
+.paper .button:hover {
+  background: var(--rose);
+}
+
+.intro {
+  align-items: center;
+  display: grid;
+  gap: 2rem 5vw;
+}
+
+.intro img {
+  height: auto;
+  max-width: 20rem;
+  width: 62vw;
+}
+
+.intro p {
+  max-width: 38em;
+}
+
+.intro p + p {
+  margin-top: 1rem;
+}
+
+.downloads dl {
+  display: grid;
+  gap: 1.25rem;
+  margin-top: 1.5rem;
+}
+
+.downloads dt {
+  font-size: 1.25rem;
+}
+
+.downloads dd {
+  margin-top: 0.7rem;
+}
+
+/* -------------------------------------------------------------- project */
+
+.facts {
+  border-bottom: 1px solid var(--line);
+  display: grid;
+  gap: 1rem 3rem;
+}
+
+.facts dt {
+  color: var(--rose);
+  font-family: inherit;
+  font-size: 1.0625rem;
+  font-weight: 700;
+  letter-spacing: 0;
+  line-height: 1.5;
+}
+
+.case {
+  display: grid;
+  gap: 0.25rem 3rem;
+}
+
+.case > div {
+  font-size: 1.125rem;
+  max-width: 38em;
+}
+
+.case p + p {
+  margin-top: 1rem;
+}
+
+.case ul {
+  margin-top: 1rem;
+}
+
+.case li {
+  padding-left: 1.6rem;
+  position: relative;
+}
+
+.case li + li {
+  margin-top: 0.55rem;
+}
+
+/* A stop of the route as bullet. */
+.case li::before {
+  background: var(--rose);
+  border-radius: 50%;
+  content: "";
+  height: 0.6rem;
+  left: 0;
+  position: absolute;
+  top: 0.62em;
+  width: 0.6rem;
+}
+
+.case-items {
+  display: grid;
+  gap: 1rem 2rem;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  margin-top: 1.5rem;
+}
+
+.case-items dt {
+  font-size: 1.125rem;
+}
+
+.media {
+  display: grid;
+  gap: 2rem;
+  margin-top: 1.75rem;
+}
+
+.media :is(img, video) {
+  border-radius: 8px;
+  height: auto;
+  width: 100%;
+}
+
+.media figcaption {
+  font-size: 1rem;
+  margin-top: 0.6rem;
+}
+
+.media a {
+  font-weight: 700;
+  text-decoration: underline;
+}
+
+.onward {
+  background: var(--dusk);
+  display: grid;
+  gap: 2.5rem;
+  padding: clamp(2.5rem, 7vh, 4.5rem) var(--gutter);
+  position: relative;
+  z-index: 3;
+}
+
+.onward-next {
+  align-items: center;
+  display: grid;
+  gap: 1rem 2.5rem;
+}
+
+.onward-next .world-picture {
+  max-width: 21rem;
+  transition: scale 500ms var(--move);
+  width: 62vw;
+}
+
+.onward-next strong {
+  display: block;
+  font-family: var(--display);
+  font-size: clamp(1.75rem, 1.2rem + 2.2vw, 3.1rem);
+  font-stretch: 106%;
+  font-weight: 660;
+  letter-spacing: -0.02em;
+  line-height: 1.04;
+  margin-top: 0.35rem;
+  text-decoration-thickness: 3px;
+  text-underline-offset: 0.16em;
+  text-wrap: balance;
+}
+
+.onward-next:hover strong {
+  text-decoration-line: underline;
+}
+
+.onward-next:hover .world-picture {
+  scale: 1.05;
+}
+
+.onward h2 {
+  font-size: 1.3125rem;
+}
+
+/* -------------------------------------------------------------- contact */
+
+.head:has(.contact-panel) {
+  min-height: 100svh;
+  padding-top: calc(var(--bar) + 42svh);
+}
+
+.contact-links,
+.foot-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.5rem;
+}
+
+.contact-links {
+  margin-top: 0.75rem;
+}
+
+.contact-links a,
+.foot-links a {
+  align-items: center;
+  display: inline-flex;
+  min-height: 2.75rem;
+}
+
+.contact-links a {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.3em;
+}
+
+.contact-links a:hover,
+.foot-links a:hover,
+.foot-end button:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.3em;
+}
+
+.words .contact-note {
+  font-size: 1rem;
+}
+
+.contact-panel {
+  background: var(--paper);
+  border-radius: 20px;
+  color: var(--ink);
+  margin-top: 1rem;
+  padding: clamp(1.25rem, 2.6vw, 2rem);
+  text-shadow: none;
+}
+
+.form {
+  display: grid;
+  gap: 1rem;
+}
+
+.form label {
+  display: grid;
+  font-weight: 700;
+  gap: 0.35rem;
+}
+
+.form label[hidden] {
+  display: none;
+}
+
+.form :is(input, textarea) {
+  background: #fff;
+  border: 2px solid #9c83ad;
+  border-radius: 10px;
+  color: var(--ink);
+  font-weight: 400;
+  padding: 0.7rem 0.85rem;
+  width: 100%;
+}
+
+.form :is(input, textarea):focus {
+  border-color: var(--plum);
+  outline: 3px solid rgb(74 20 112 / 0.28);
+  outline-offset: 0;
+}
+
+.form textarea {
+  resize: vertical;
+}
+
+.form p,
+.form-status {
+  font-size: 1rem;
+  margin-top: 0;
+}
+
+.form .button {
+  background: var(--plum);
+  color: #fff;
+}
+
+.form .button:hover {
+  background: var(--rose);
+}
+
+.form .button:disabled {
+  background: #ded2e6;
+  color: #5b4470;
+}
+
+.form-status {
+  min-height: 1.6rem;
+}
+
+.form-status[data-kind="error"] {
+  color: #a3123f;
+  font-weight: 700;
+}
+
+.form-waiting {
+  min-height: 30rem;
+}
+
+/* -------------------------------------------------------- visit counting */
+
+.notice {
+  background: #fff;
+  border-radius: 20px;
+  color: var(--ink);
+  inset: auto 1rem 1rem;
+  padding: 1.25rem 1.4rem 1.4rem;
+  position: fixed;
+  z-index: 60;
+}
+
+.notice h2 {
+  font-size: 1.1875rem;
+}
+
+.notice p,
+.dialog p {
+  font-size: 1rem;
+  line-height: 1.5;
+  margin-top: 0.5rem;
+}
+
+.notice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin-top: 1rem;
+}
+
+.notice-actions .button {
+  background: var(--plum);
+  color: #fff;
+  flex: 1 1 8rem;
+  min-height: 2.75rem;
+}
+
+.notice-actions .button:hover {
+  background: var(--rose);
+}
+
+.notice-actions .link {
+  margin-inline: 0.5rem;
+}
+
+.dialog-backdrop {
+  align-items: center;
+  background: rgb(var(--night) / 0.72);
+  display: flex;
+  inset: 0;
+  justify-content: center;
+  padding: 1rem;
+  position: fixed;
+  z-index: 70;
+}
+
+.dialog {
+  background: #fff;
+  border-radius: 20px;
+  color: var(--ink);
+  max-height: 100%;
+  max-width: 32rem;
+  outline: none;
+  overflow-y: auto;
+  padding: clamp(1.4rem, 3vw, 2.2rem);
+}
+
+.dialog h2 {
+  font-size: 1.625rem;
+}
+
+.dialog [role="status"] {
+  font-weight: 700;
+}
+
+/* --------------------------------------------------------------- footer */
+
+.foot {
+  background: var(--dusk);
+  padding: clamp(2.25rem, 6vh, 4rem) var(--gutter) 1.75rem;
+  position: relative;
+  z-index: 3;
+}
+
+.onward + .foot,
+main:has(> .onward) + .foot {
+  border-top: 1px solid rgb(255 255 255 / 0.2);
+}
+
+.foot-grid {
+  align-items: start;
+  display: grid;
+  gap: 1.75rem 4rem;
+}
+
+.foot-name {
+  font-size: 1.4375rem;
+}
+
+.foot-name span {
+  display: block;
+  font-family: var(--font-text), sans-serif;
+  font-size: 1.0625rem;
+  font-weight: 400;
+  letter-spacing: 0;
+  line-height: 1.6;
+}
+
+.foot-name span:first-of-type {
+  margin-top: 0.6rem;
+}
+
+.foot-end {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 0.9375rem;
+  gap: 0.25rem 1.5rem;
+  margin-top: 2rem;
+}
+
+.foot-end button {
+  min-height: 2.75rem;
+}
+
+/* --------------------------------------------------------- wide screens */
+
+@media (min-width: 60rem) {
+  .notice {
+    inset: auto 1.5rem 1.5rem auto;
+    width: 25rem;
+  }
+
+  .bar-links {
+    display: flex;
+  }
+
+  .menu {
+    display: none;
+  }
+
+  .worlds ul {
+    gap: 3rem 3vw;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  /* An uneven line-up, so the page reads as a sky and not as a table. */
+  .open-sky .worlds li:nth-child(3n + 2) {
+    margin-top: 4.5rem;
+  }
+
+  .open-sky .worlds li:nth-child(3n) {
+    margin-top: 1.5rem;
+  }
+
+  .career ol > li,
+  .ledger-list dl > div {
+    grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
+  }
+
+  .ledger-list-short dl {
+    display: grid;
+    gap: 0 3rem;
+    grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
+  }
+
+  .ledger-list-short dl > div {
+    grid-template-columns: none;
+  }
+
+  .card-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .intro {
+    grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
+  }
+
+  .intro img {
+    max-width: 24rem;
+    width: 100%;
+  }
+
+  .facts {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .case {
+    grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
+  }
+
+  .onward {
+    align-items: center;
+    grid-template-columns: minmax(0, 7fr) minmax(0, 4fr);
+  }
+
+  .onward-next {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .onward-next .world-picture {
+    width: 24vw;
+  }
+
+  .foot-grid {
+    grid-template-columns: minmax(0, 4fr) minmax(0, 4fr) minmax(0, 5fr);
+  }
+}
+
+/* ------------------------------------- text beside the world, not below */
+
+@media (min-width: 48rem) and (min-aspect-ratio: 9/10),
+  (min-aspect-ratio: 4/3) {
+  .panel,
+  .head {
+    align-content: center;
+  }
+
+  .panel::before,
+  .head::before,
+  .story::before {
+    background: linear-gradient(
+      90deg,
+      rgb(var(--night) / 0.78),
+      rgb(var(--night) / 0.58) 28%,
+      rgb(var(--night) / 0.36) 43%,
+      transparent 62%
+    );
+  }
+
+  .story::after {
+    background: linear-gradient(
+      270deg,
+      rgb(var(--night) / 0.78),
+      rgb(var(--night) / 0.58) 28%,
+      rgb(var(--night) / 0.36) 43%,
+      transparent 62%
+    );
+  }
+
+  .words {
+    max-width: min(34rem, 39vw);
+  }
+
+  .words h2 {
+    font-size: clamp(2.1rem, 1rem + 3.1vw, 4rem);
+  }
+
+  .head {
+    min-height: 88svh;
+    padding-block: calc(var(--bar) + 1rem) 3rem;
+  }
+
+  .head:has(.contact-panel) {
+    padding-top: calc(var(--bar) + 1rem);
+  }
+
+  .head .words {
+    max-width: min(40rem, 43vw);
+  }
+
+  [data-flight="live"] [data-side="right"] .words {
+    margin-left: auto;
+  }
+
+  /* The letters of the name end at two thirds of the height, whatever the
+     window. The text has to fit below them. */
+  .opening .panel {
+    align-content: end;
+    padding-bottom: clamp(4.9rem, 13.5svh, 8.2rem);
+  }
+
+  .opening .words h1 {
+    font-size: min(clamp(1.7rem, 1.2rem + 1.5vw, 2.75rem), 5.2svh);
+  }
+
+  .opening .words p {
+    font-size: min(clamp(1.0625rem, 0.95rem + 0.42vw, 1.3125rem), 2.6svh);
+    margin-top: 0.35rem;
+  }
+
+  .opening .button {
+    margin-top: clamp(0.6rem, 1.9svh, 1rem);
+    min-height: clamp(2.75rem, 6.4svh, 3.25rem);
+  }
+
+  .opening .panel::before {
+    background: linear-gradient(
+      0deg,
+      rgb(var(--night) / 0.78),
+      rgb(var(--night) / 0.42) 24%,
+      transparent 50%
+    );
+  }
+
+  .opening .words {
+    max-width: none;
+  }
+
+  .route ul::before {
+    margin-inline: 0;
+  }
+
+  .route a:hover {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.3em;
+  }
+}
+
+/* Enough width for the names of all stops. */
+@media (min-width: 40rem) and (min-aspect-ratio: 9/10) {
+  .route a:not([aria-current]) {
+    color: inherit;
+    text-shadow: inherit;
+  }
+}
+
+/* ------------------------------------------------ small and low screens */
+
+/* Smaller text on small phones and on phones held sideways, so that the worlds
+   stay in view. */
+@media (max-height: 30rem), (max-aspect-ratio: 9/10) and (max-height: 39.5rem) {
+  .panel {
+    padding-bottom: 5.4rem;
+  }
+
+  .words h2 {
+    font-size: 1.6rem;
+  }
+
+  .words p {
+    font-size: 0.9375rem;
+    line-height: 1.45;
+    margin-top: 0.65rem;
+  }
+
+  .words .actions:has(.button) {
+    margin-top: 0.7rem;
+  }
+
+  .words h1 {
+    font-size: 2.1rem;
+  }
+
+  .words h1[data-long] {
+    font-size: 1.6rem;
+  }
+
+  .button {
+    min-height: 2.75rem;
+    padding-block: 0.3rem;
+  }
+
+  .opening .words h1 {
+    font-size: 1.4rem;
+  }
+
+  .opening .words p {
+    font-size: 0.9375rem;
+    margin-top: 0.2rem;
+  }
+
+  .opening .button {
+    margin-top: 0.7rem;
+  }
+}
+
+/* The text takes up more of the view here, and so does the shade behind it. */
+@media (max-aspect-ratio: 9/10) and (max-height: 45rem) {
+  .story::before,
+  .story::after {
+    background: linear-gradient(
+      0deg,
+      rgb(var(--night) / 0.88),
+      rgb(var(--night) / 0.66) 42%,
+      transparent 70%
+    );
+  }
+
+  .trip::before {
+    background: linear-gradient(
+      0deg,
+      rgb(var(--night) / 0.8),
+      rgb(var(--night) / 0.52) 36%,
+      transparent 60%
+    );
+  }
+}
+
+/* Phones held sideways. */
+@media (min-aspect-ratio: 4/3) and (max-height: 30rem) {
+  .site {
+    --bar: 3.25rem;
+  }
+
+  .story::before,
+  .story::after {
+    background: linear-gradient(
+      var(--from-side, 90deg),
+      rgb(var(--night) / 0.8),
+      rgb(var(--night) / 0.62) 34%,
+      rgb(var(--night) / 0.46) 48%,
+      transparent 68%
+    );
+  }
+
+  .story::after {
+    --from-side: 270deg;
+  }
+
+  .bar::after {
+    height: 5rem;
+  }
+
+  .panel,
+  .opening .panel {
+    padding-block: var(--bar) 3.7rem;
+  }
+
+  .words {
+    max-width: min(34rem, 44vw);
+  }
+
+  .opening .words {
+    align-items: center;
+    column-gap: 1.6rem;
+    display: grid;
+    grid-template-columns: auto auto;
+    text-align: left;
+  }
+
+  .opening .button {
+    grid-area: 1 / 2 / span 2;
+    margin-top: 0;
+  }
+
+  .route {
+    bottom: 0.4rem;
+    height: 2.4rem;
+    margin: -2.8rem auto 0.4rem;
+  }
+
+  .route a {
+    font-size: 0.8125rem;
+    gap: 0.2rem;
+  }
+}
+
+/* A strong zoom leaves only a few lines. The route must not cover them. */
+@media (max-height: 18rem) {
+  .route {
+    margin-block: 1rem 2rem;
+    position: relative;
+  }
+}
+
+[data-flight="still"] .world-picture {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .button,
+  .bar::before,
+  .bar-name,
+  .world-picture,
+  .menu-toggle span,
+  .menu-toggle span::after {
+    transition: none;
+  }
+
+  .worlds .world-picture {
+    animation: none;
+  }
+}

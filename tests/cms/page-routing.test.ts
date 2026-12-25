@@ -50,15 +50,15 @@ describe("canonical CMS page routing", () => {
 
   it("wires every code-owned canonical route through the same boundary", () => {
     const routes = {
-      "app/page.tsx": "home",
-      "app/about/page.tsx": "about",
-      "app/expertise/page.tsx": "expertise",
-      "app/projects/page.tsx": "projects",
-      "app/experience/page.tsx": "experience",
-      "app/education/page.tsx": "education",
-      "app/certifications/page.tsx": "certifications",
-      "app/resume/page.tsx": "resume",
-      "app/contact/page.tsx": "contact",
+      "app/(site)/page.tsx": "home",
+      "app/(site)/about/page.tsx": "about",
+      "app/(site)/expertise/page.tsx": "expertise",
+      "app/(site)/projects/page.tsx": "projects",
+      "app/(site)/experience/page.tsx": "experience",
+      "app/(site)/education/page.tsx": "education",
+      "app/(site)/certifications/page.tsx": "certifications",
+      "app/(site)/resume/page.tsx": "resume",
+      "app/(site)/contact/page.tsx": "contact",
     } as const;
 
     for (const [path, pageKey] of Object.entries(routes)) {
@@ -68,19 +68,18 @@ describe("canonical CMS page routing", () => {
         `resolveCmsPageRoute(content, "${pageKey}")`,
       );
       expect(source).toContain('route.mode === "not-found"');
-      expect(source).toContain('route.mode === "cms"');
       expect(source).toContain("<CmsPageSections");
     }
   });
 
   it("keeps the server-persisted contact form available on the CMS route", () => {
     const source = readFileSync(
-      resolve(process.cwd(), "app/contact/page.tsx"),
+      resolve(process.cwd(), "app/(site)/contact/page.tsx"),
       "utf8",
     );
 
-expect(source).toMatch(
-  /<CmsPageSections[\s\S]*?<Contact[\s\S]*?profile=\{content\.profile\}[\s\S]*?socialLinks=\{content\.socialLinks\}[\s\S]*?\/>/,
-);
+    expect(source).toMatch(
+      /<Contact[\s\S]*?profile=\{content\.profile\}[\s\S]*?socialLinks=\{content\.socialLinks\}[\s\S]*?\/>[\s\S]*?<CmsPageSections/,
+    );
   });
 });

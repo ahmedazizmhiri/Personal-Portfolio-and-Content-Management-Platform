@@ -56,6 +56,73 @@ for (const route of ["/", "/admin/login"]) {
   });
 }
 
+test("the story of the home page can be read and followed", async ({ page }) => {
+  await page.goto("/");
+  const chapters = page.locator(".chapter");
+  const stops = page.getByRole("navigation", { name: "Stops of the flight" });
+  await expect(chapters).toHaveCount(8);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+  await expect(stops.getByRole("link")).toHaveCount(8);
+
+  // Every chapter is in the document, whatever is on screen.
+  for (const text of await chapters.locator("h2").allTextContents()) {
+    expect(text.trim()).not.toBe("");
+  }
+
+  await stops.getByRole("link", { name: "London" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#london")).toBeFocused();
+  await expect(page.locator("#london h2")).toBeInViewport();
+  await expect(
+    stops.getByRole("link", { name: "London" }),
+  ).toHaveAttribute("aria-current", "step");
+  await page.keyboard.press("Tab");
+  await expect(
+    page.getByRole("link", { name: "See the relaunch" }),
+  ).toBeFocused();
+});
+
+test("turning a phone keeps the visitor in the same chapter", async ({ page }) => {
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.goto("/");
+  const stop = page
+    .getByRole("navigation", { name: "Stops of the flight" })
+    .getByRole("link", { name: "Sousse" });
+  await stop.click();
+  await expect(stop).toHaveAttribute("aria-current", "step");
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(stop).toHaveAttribute("aria-current", "step");
+  await expect(page.locator("#sousse h2")).toBeInViewport();
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(390);
+});
+
+test("visitors who ask for less motion get the story as pictures", async ({
+  browser,
+}) => {
+  const context = await browser.newContext({ reducedMotion: "reduce" });
+  const page = await context.newPage();
+  await page.goto("/");
+
+  await expect(page.locator("html")).toHaveAttribute("data-flight", "still");
+  await expect(page.locator("canvas")).toHaveCount(0);
+  const picture = page.locator("#sousse .still img");
+  await page.locator("#sousse").scrollIntoViewIfNeeded();
+  await expect(picture).toBeVisible();
+  await expect(picture).toHaveAttribute("alt", /robot/i);
+  await expect
+    .poll(() =>
+      picture.evaluate((image: HTMLImageElement) => image.naturalWidth),
+    )
+    .toBeGreaterThan(0);
+  await expect(
+    page.getByRole("button", { name: /animations/i }),
+  ).toHaveCount(0);
+  await context.close();
+});
+
 test("published case studies never render empty CMS sections", async ({ page }) => {
   const response = await page.goto(
     "/projects/e2e-commercial-analytics-case-study",

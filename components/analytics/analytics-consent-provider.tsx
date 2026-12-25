@@ -68,6 +68,14 @@ const updateGoogleConsent = (value: "granted" | "denied") => {
   });
 };
 
+const collectorsWereLoaded = () =>
+  Boolean(
+    window.googleTagManagerLoaded ||
+      window.microsoftClarityInitialized ||
+      window.vai ||
+      window.sil,
+  );
+
 export const AnalyticsConsentProvider = ({
   children,
   analyticsEnabled,
@@ -118,15 +126,7 @@ export const AnalyticsConsentProvider = ({
       analyticsEnabled &&
       isProductionAnalyticsLocation() &&
       !isPublicAnalyticsPath(pathname);
-    const optionalCollectorWasLoaded =
-      window.googleTagManagerLoaded ||
-      window.microsoftClarityInitialized ||
-      window.vai ||
-      window.sil;
-    if (
-      optionalCollectorWasLoaded &&
-      (withdrewConsent || enteredExcludedPath)
-    ) {
+    if (collectorsWereLoaded() && (withdrewConsent || enteredExcludedPath)) {
       window.setTimeout(() => window.location.reload(), 0);
     }
   }, [
@@ -136,6 +136,22 @@ export const AnalyticsConsentProvider = ({
     hydrated,
     pathname,
   ]);
+
+  // The CMS has its own layout. If someone goes there from a public page, a
+  // reload removes any collector that was already running.
+  useEffect(
+    () => () => {
+      window.setTimeout(() => {
+        if (
+          collectorsWereLoaded() &&
+          !isPublicAnalyticsPath(window.location.pathname)
+        ) {
+          window.location.reload();
+        }
+      }, 0);
+    },
+    [],
+  );
 
   const saveConsent = useCallback(
     (value: "granted" | "denied") => {
@@ -213,28 +229,19 @@ export const AnalyticsConsentProvider = ({
           aria-label="Analytics consent"
           aria-live="polite"
           hidden={isPreferencesOpen}
-          className="fixed inset-x-4 bottom-4 z-[100] mx-auto max-w-4xl rounded-2xl border border-white/15 bg-[#0b0920]/95 p-5 text-white shadow-2xl backdrop-blur-xl sm:p-6"
+          className="notice"
         >
-          <h2 className="text-lg font-semibold">Your privacy choices</h2>
-          <p className="mt-2 max-w-3xl text-sm leading-6 text-gray-300">
-            Optional Google Analytics, Microsoft Clarity, Vercel Web Analytics,
-            and Speed Insights help measure aggregate visits and improve the
-            portfolio. Advertising storage and personalization remain disabled.
+          <h2>May this site count your visit?</h2>
+          <p>
+            Google Analytics, Microsoft Clarity and Vercel show which pages are
+            read. Nothing is used for advertising.
           </p>
-          <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-            <button type="button" onClick={acceptAnalytics} className="min-h-[44px] rounded-lg border border-cyan-200/60 bg-cyan-300 px-4 py-2.5 text-sm font-semibold text-[#030014] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-200">
-              Accept analytics
+          <div className="notice-actions">
+            <button type="button" onClick={acceptAnalytics} className="button">
+              Accept
             </button>
-            <button type="button" onClick={rejectAnalytics} className="min-h-[44px] rounded-lg border border-cyan-200/60 px-4 py-2.5 text-sm font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-200">
-              Reject analytics
-            </button>
-            <button
-              type="button"
-              onClick={openPreferences}
-              data-analytics-preferences-trigger
-              className="min-h-[44px] rounded-lg px-4 py-2.5 text-sm font-medium text-gray-200 underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-200"
-            >
-              Manage preferences
+            <button type="button" onClick={rejectAnalytics} className="button">
+              Reject
             </button>
           </div>
         </section>

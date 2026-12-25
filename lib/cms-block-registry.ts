@@ -11,6 +11,7 @@ export const cmsLayoutVariants = [
   "grid-3",
   "timeline",
   "metrics",
+  "flight",
 ] as const;
 
 export type CmsLayoutVariant = (typeof cmsLayoutVariants)[number];
@@ -74,8 +75,8 @@ export const cmsBlockRegistry: Record<CmsBlockType, CmsBlockDefinition> = {
     description:
       "A controlled set of linked or unlinked cards with optional media.",
     example:
-      "One card per service or focus area, each with a short title and one-sentence description.",
-    variants: ["default", "compact", "grid-2", "grid-3"],
+      "One card per service or focus area. On Home, the flight layout holds the texts of the 3D story: one card per stop, in the order of the route.",
+    variants: ["default", "compact", "grid-2", "grid-3", "flight"],
     usesItems: true,
   },
   stats: {

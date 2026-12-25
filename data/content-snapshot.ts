@@ -384,26 +384,8 @@ const pageSeeds: PageSeed[] = [
     seoDescription:
       "Ahmed Aziz Mhiri leads digital projects for hotels and travel agencies from Sousse, Tunisia: automation, booking platforms, websites and analytics.",
     navigation: true,
-    sections: [
-      {
-        section_type: "hero",
-        title: "Ahmed Aziz Mhiri",
-        subtitle:
-          "I take the problems hotels and travel agencies face every day and deliver the project, tool or analysis that solves them.",
-      },
-      { section_type: "featured_projects", title: "Projects" },
-      { section_type: "experience_list", title: "Experience" },
-      { section_type: "skills", title: "Expertise" },
-      { section_type: "certifications_grid", title: "Certifications" },
-      {
-        section_type: "cta",
-        title: "Have a digital project in travel or hospitality?",
-        description:
-          "I take on selected freelance projects, and I am looking for a full-time role abroad from 2027.",
-        cta_label: "Contact me",
-        cta_href: "/contact",
-      },
-    ],
+    // The texts of the flight are in data/story.ts until the CMS has its own.
+    sections: [{ section_type: "hero" }],
   },
   {
     key: "projects",

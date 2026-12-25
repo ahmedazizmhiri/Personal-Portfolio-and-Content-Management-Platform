@@ -2,7 +2,7 @@ import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
-import ResumePage from "@/app/resume/page";
+import ResumePage from "@/app/(site)/resume/page";
 import { fallbackPortfolioContent } from "@/data/fallback-portfolio";
 import type { AnalyticsEvent } from "@/lib/analytics/events";
 import type { PageContent, PortfolioContent } from "@/lib/cms-types";
@@ -193,14 +193,15 @@ describe("published CMS Resume page", () => {
 
     const markup = renderToStaticMarkup(await ResumePage());
 
-    expect(markup).toContain("Resume introduction");
+    const introduction = "Choose the format that fits the application.";
+    expect(markup).toContain(introduction);
     for (const resumeTitle of [
       "English Professional CV",
       "French CV",
       "Italian CV",
     ]) {
       expect(markup).toContain(resumeTitle);
-      expect(markup.indexOf("Resume introduction")).toBeLessThan(
+      expect(markup.indexOf(introduction)).toBeLessThan(
         markup.indexOf(resumeTitle),
       );
     }
@@ -210,8 +211,8 @@ describe("published CMS Resume page", () => {
     expect(markup.indexOf("English Professional CV")).toBeLessThan(
       markup.indexOf("Italian CV"),
     );
-    expect(markup.match(/>Download PDF<\/a>/g)).toHaveLength(3);
-    expect(markup.match(/>Download DOCX<\/a>/g)).toHaveLength(3);
+    expect(markup.match(/>Download PDF</g)).toHaveLength(3);
+    expect(markup.match(/>Download Word</g)).toHaveLength(3);
 
     expectTrackedDownload(markup, "/cv/english.pdf", "english", "pdf");
     expectTrackedDownload(markup, "/cv/english.docx", "english", "docx");
@@ -230,10 +231,10 @@ describe("published CMS Resume page", () => {
       expect(markup).not.toContain(privateHref);
     }
 
-    expect(markup.match(/>CV &amp; Resume<\/h2>/g)).toHaveLength(1);
+    expect(markup.match(/<h1\b/g)).toHaveLength(1);
     expect(markup.match(/>Education<\/h2>/g)).toHaveLength(1);
     expect(markup.match(/>Certifications<\/h2>/g)).toHaveLength(1);
-    expect(markup.indexOf("CV &amp; Resume")).toBeLessThan(
+    expect(markup.indexOf("French CV")).toBeLessThan(
       markup.indexOf(">Education</h2>"),
     );
     expect(markup.indexOf(">Education</h2>")).toBeLessThan(

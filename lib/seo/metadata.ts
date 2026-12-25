@@ -85,7 +85,18 @@ type PageMetadata = {
   noindex?: boolean;
   openGraphTitle?: string;
   openGraphDescription?: string;
+  /** Set for case studies: search engines and AI assistants favour dated pages. */
+  article?: { publishedAt?: string; updatedAt?: string };
 };
+
+const MAX_DESCRIPTION = 160;
+const fitDescription = (text: string) => {
+  const clean = text.replace(/\s+/g, " ").trim();
+  if (clean.length <= MAX_DESCRIPTION) return clean;
+  const cut = clean.slice(0, MAX_DESCRIPTION - 1);
+  return `${cut.slice(0, cut.lastIndexOf(" ")).replace(/[\s,;:.]+$/, "")}…`;
+};
+
 const createMetadataTitle = (title: string): Metadata["title"] =>
   title.includes(publicIdentity.name)
     ? { absolute: title }
@@ -103,16 +114,64 @@ export const createPageMetadata = ({
   noindex = false,
   openGraphTitle = title,
   openGraphDescription = description,
+  article,
 }: PageMetadata): Metadata => {
   const canonical = absoluteUrl(path);
   const shouldIndex = isProductionDeployment && !noindex;
+  const images = [
+    {
+      url: resolveMediaUrl(image),
+      width: 1200,
+      height: 630,
+      alt: createOpenGraphImageAlt(openGraphTitle),
+    },
+  ];
+  const shared = {
+    title: openGraphTitle,
+    description: fitDescription(openGraphDescription),
+    url: canonical,
+    siteName: siteSeo.siteName,
+    locale: siteSeo.locale,
+    images,
+  };
+
   return {
     title: createMetadataTitle(title),
-    description,
+    description: fitDescription(description),
     alternates: { canonical },
-    robots: { index: shouldIndex, follow: shouldIndex, nocache: !shouldIndex },
-    openGraph: { title: openGraphTitle, description: openGraphDescription, url: canonical, siteName: siteSeo.siteName, locale: siteSeo.locale, type: "website", images: [{ url: resolveMediaUrl(image), width: 1200, height: 630, alt: createOpenGraphImageAlt(openGraphTitle) }] },
-    twitter: { card: "summary_large_image", title, description, images: [resolveMediaUrl(image)] },
+    robots: {
+      index: shouldIndex,
+      follow: shouldIndex,
+      nocache: !shouldIndex,
+      ...(shouldIndex
+        ? {
+            googleBot: {
+              index: true,
+              follow: true,
+              "max-image-preview": "large",
+              "max-snippet": -1,
+              "max-video-preview": -1,
+            },
+          }
+        : {}),
+    },
+    openGraph: article
+      ? {
+          ...shared,
+          type: "article",
+          authors: [absoluteUrl("/about")],
+          ...(article.publishedAt
+            ? { publishedTime: article.publishedAt }
+            : {}),
+          ...(article.updatedAt ? { modifiedTime: article.updatedAt } : {}),
+        }
+      : { ...shared, type: "website" },
+    twitter: {
+      card: "summary_large_image",
+      title: openGraphTitle,
+      description: fitDescription(openGraphDescription),
+      images: images.map(({ url }) => url),
+    },
   };
 };
 

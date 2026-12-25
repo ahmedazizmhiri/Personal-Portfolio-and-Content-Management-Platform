@@ -147,6 +147,10 @@ const nextConfig = {
     remotePatterns: [...firebaseImagePatterns, { protocol: "https", hostname: "**.public.blob.vercel-storage.com", port: "", pathname: "/**" }],
   },
   outputFileTracingIncludes: {
+    "/projects/[slug]/social-image": [
+      "./app/fonts/static/*.ttf",
+      "./public/flight/v1/social/*.jpg",
+    ],
     "/api/admin/upload": [
       "./public/**/*.jpg",
       "./public/**/*.jpeg",
@@ -168,6 +172,10 @@ const nextConfig = {
       { source: "/admin/:path*", headers: [noindexHeader] },
       { source: "/auth/:path*", headers: [noindexHeader] },
       { source: "/api/:path*", headers: [noindexHeader] },
+      {
+        source: "/flight/:path*",
+        headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
+      },
       { source: "/cv/:path*.pdf", headers: [noindexHeader] },
       { source: "/cv/:path*.docx", headers: [noindexHeader] },
     ];

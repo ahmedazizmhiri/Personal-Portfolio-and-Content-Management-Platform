@@ -24,6 +24,8 @@ type CaptchaWidgetProps = {
   action: "admin-login" | "password-recovery" | "portfolio-contact";
   onChange: (snapshot: CaptchaSnapshot) => void;
   onControllerChange?: (controller: CaptchaController | null) => void;
+  /** Matches the page around it: the CMS is dark, the contact form is light. */
+  theme?: "dark" | "light";
 };
 
 const configurationError =
@@ -44,6 +46,7 @@ export const CaptchaWidget = ({
   action,
   onChange,
   onControllerChange,
+  theme = "dark",
 }: CaptchaWidgetProps) => {
   const captchaRef = useRef<HCaptcha>(null);
   const onChangeRef = useRef(onChange);
@@ -140,7 +143,7 @@ export const CaptchaWidget = ({
           <HCaptcha
             ref={captchaRef}
             sitekey={configuredSiteKey}
-            theme="dark"
+            theme={theme}
             size="normal"
             reCaptchaCompat={false}
             sentry={false}
@@ -153,7 +156,12 @@ export const CaptchaWidget = ({
           />
         )}
       </div>
-      <p className="min-h-5 text-xs text-cyan-100" aria-live="polite">
+      <p
+        className={
+          theme === "dark" ? "min-h-5 text-xs text-cyan-100" : "min-h-5 text-sm"
+        }
+        aria-live="polite"
+      >
         {status}
       </p>
     </div>

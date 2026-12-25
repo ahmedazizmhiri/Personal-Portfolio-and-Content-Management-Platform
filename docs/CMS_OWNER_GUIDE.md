@@ -30,6 +30,20 @@ For card, statistic, and gallery content, use **Add supporting item** directly
 beneath the parent block. Existing items can be edited, hidden, or removed
 there, without opening **Advanced data tables**. Add useful image alt text.
 
+## Edit the story of the home page
+
+The flight has its own texts, and the CMS can replace them one by one.
+
+1. Open **Page Builder**, choose **Home**, and select **Add block**.
+2. Choose **Custom cards** with the layout **flight**, and save.
+3. Use **Add supporting item** once per stop, in the order of the route: Tunis,
+   The sea, France, Sousse, The hotels, London, The world.
+4. Title and description replace the texts of the stop, the subtitle replaces its
+   name on the route, and the link replaces the one below the text.
+
+Leave a field empty to keep the present text. Keep descriptions under 160
+characters, so that they fit beside the world on every screen.
+
 ## Edit a project
 
 1. Open **Project Builder** and choose the project by title.

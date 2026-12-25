@@ -106,7 +106,9 @@ describe("public structured data", () => {
     const profile = fallbackPortfolioContent.profile;
     const person = personSchema(profile);
 
-    expect(person).not.toHaveProperty("jobTitle");
+    expect(person.jobTitle).toBe(profile.mainTitle);
+    // Employers and schools appear only when their entries are published.
+    expect(person).not.toHaveProperty("worksFor");
     expect(person).not.toHaveProperty("alumniOf");
 
     expect(person.knowsAbout).toEqual(
@@ -116,6 +118,35 @@ describe("public structured data", () => {
     expect(person.sameAs).toEqual([
       profile.linkedIn,
       profile.github,
+    ]);
+  });
+
+  it("names current employers and schools from the published career", () => {
+    const role = (company: string, date: string) => ({
+      company,
+      role: "Role",
+      location: "Sousse, Tunisia",
+      date,
+      points: [],
+    });
+    const person = personSchema(fallbackPortfolioContent.profile, undefined, {
+      experience: [
+        role("El Mouradi Hotels", "Jul 2026 - Present"),
+        role("Sunshine Holiday Group", "Oct 2026 - Present"),
+        role("VERMEG", "Feb 2025 - May 2025"),
+      ] as never,
+      education: [
+        { institution: "IHEC Carthage", degree: "Master's" },
+        { institution: "IHEC Carthage", degree: "Bachelor's" },
+      ] as never,
+    });
+
+    expect(person.worksFor).toEqual([
+      { "@type": "Organization", name: "El Mouradi Hotels" },
+      { "@type": "Organization", name: "Sunshine Holiday Group" },
+    ]);
+    expect(person.alumniOf).toEqual([
+      { "@type": "CollegeOrUniversity", name: "IHEC Carthage" },
     ]);
   });
 });
