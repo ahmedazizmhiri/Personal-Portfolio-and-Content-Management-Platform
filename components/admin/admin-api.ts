@@ -5,6 +5,7 @@ import type {
   UploadBucket,
   UploadRecord,
 } from "@/lib/cms-types";
+import { fieldName } from "@/lib/text";
 
 export type AdminRequest = (url: string, init?: RequestInit) => Promise<Response>;
 
@@ -156,7 +157,17 @@ export const parseAdminProfile = (value: unknown): AdminProfileSettings => {
   };
 };
 
-export const adminApiError = (value: unknown) => {
+type NamedField = { key: string; label: string };
+
+/** The server calls a field what the database calls it. The form knows better. */
+const inFormWords = (message: string, fields: NamedField[] = []) => {
+  const field = fields.find(({ key }) =>
+    message.startsWith(`${fieldName(key)}: `),
+  );
+  return field ? message.replace(fieldName(field.key), field.label) : message;
+};
+
+export const adminApiError = (value: unknown, fields?: NamedField[]) => {
   const data = isRecord(value) ? value : {};
   const code = typeof data.code === "string" ? data.code : "";
   const error = typeof data.error === "string" ? data.error : "";
@@ -169,7 +180,9 @@ export const adminApiError = (value: unknown) => {
     case "mfa_required":
       return "MFA verification is required before this action.";
     case "validation_error":
-      return error || "Please check the submitted fields.";
+      return error
+        ? inFormWords(error, fields)
+        : "Please check the submitted fields.";
     case "origin_not_allowed":
       return "This request was blocked by the site origin check. Refresh and try again.";
     case "csrf_invalid":
@@ -215,3 +228,58 @@ export const adminFetch = async (
 
   return response;
 };
+
+/** Sends a change of the content. An error carries words for the owner. */
+const changeContent = async (
+  method: "POST" | "DELETE",
+  change: Record<string, unknown>,
+) => {
+  const response = await adminFetch("/api/admin/content", {
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(change),
+  }).catch(() => {
+    throw new Error("The change could not be sent. Please try again.");
+  });
+  const data = await readJsonObject(response);
+  if (!response.ok || data.ok !== true) throw new Error(adminApiError(data));
+  return data;
+};
+
+/** Saves one entry and returns it as it is stored. */
+export const saveEntry = async <Entry>(
+  table: string,
+  values: Record<string, unknown>,
+  expectedUpdatedAt?: string,
+) => {
+  const { row } = await changeContent("POST", {
+    table,
+    values,
+    expectedUpdatedAt,
+  });
+  return row as Entry;
+};
+
+export const deleteEntry = (
+  table: string,
+  { id, updated_at }: { id: string; updated_at: string },
+) => changeContent("DELETE", { table, id, expectedUpdatedAt: updated_at });
+
+/** Saves the order of a list and returns the entries that have moved. */
+export const saveOrder = async <Entry>(table: string, ids: string[]) => {
+  const { rows } = await changeContent("POST", {
+    action: "reorder",
+    table,
+    ids,
+  });
+  return rows as Entry[];
+};
+
+/** Takes over the short texts of the design, or keeps the present ones. */
+export const decideOnDesignTexts = (decision: "use" | "keep") =>
+  changeContent("POST", { action: "design_texts", decision });
+
+export const messageOf = (error: unknown, fields?: NamedField[]) =>
+  error instanceof Error
+    ? inFormWords(error.message, fields)
+    : "Something went wrong.";

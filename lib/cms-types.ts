@@ -4,6 +4,7 @@ import type {
   ResumeAsset as StaticResumeAsset,
   SkillCategory,
 } from "@/constants/portfolio";
+import type { SceneId } from "@/components/flight/route";
 import type {
   CmsBlockType,
   CmsLayoutVariant,
@@ -40,6 +41,10 @@ export type ProfileContent = {
 };
 
 export type HeroContentData = {
+  /** Below the name in the clouds. */
+  openingLine: string;
+  /** Starts the flight. */
+  openingButton: string;
   eyebrow: string;
   title: string;
   subtitle: string;
@@ -49,6 +54,17 @@ export type HeroContentData = {
   primaryCtaHref: string;
   secondaryCtaLabel: string;
   secondaryCtaHref: string;
+};
+
+/** One stop of the flight on the home page. */
+export type ChapterContent = {
+  scene: SceneId;
+  /** Name of the stop on the route. */
+  place: string;
+  title: string;
+  text: string;
+  linkLabel: string;
+  linkUrl: string;
 };
 
 export type AboutContentData = {
@@ -110,6 +126,8 @@ export type ProjectContent = StaticProject & {
   slug: string;
   type?: string;
   role?: string;
+  /** The 3D world that stands for the project, when one was chosen. */
+  scene?: SceneId;
   tools?: string[];
   githubUrl?: string;
   linkedinUrl?: string;
@@ -119,6 +137,8 @@ export type ProjectContent = StaticProject & {
   homeFeaturedOrder?: number;
   projectsPageOrder?: number;
   demoUrl?: string;
+  /** Links with a text of their own. */
+  extraLinks?: { label: string; url: string }[];
   repositoryUrl?: string;
   seoTitle?: string;
   seoDescription?: string;
@@ -163,6 +183,8 @@ export type PageSectionContent = {
 export type PageContent = {
   id: string;
   pageKey: string;
+  /** The 3D world beside the title, when one was chosen. */
+  scene?: SceneId;
   title: string;
   slug: string;
   seoTitle: string;
@@ -204,6 +226,8 @@ export type EducationContent = {
   startDate: string;
   endDate: string;
   status: string;
+  /** What was studied. */
+  description: string;
   location: string;
   sortOrder: number;
 };
@@ -244,6 +268,7 @@ export type SocialLinkContent = {
 export type PortfolioContent = {
   profile: ProfileContent;
   hero: HeroContentData;
+  story: ChapterContent[];
   about: AboutContentData;
   skillCategories: SkillCategory[];
   projects: ProjectContent[];
@@ -266,6 +291,7 @@ export type PortfolioChromeContent = Pick<
 export type CmsTableName =
   | "profile"
   | "hero"
+  | "story_chapters"
   | "about"
   | "skills"
   | "projects"

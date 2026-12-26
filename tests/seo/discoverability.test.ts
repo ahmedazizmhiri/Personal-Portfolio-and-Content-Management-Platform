@@ -70,13 +70,14 @@ describe("published discoverability surfaces", () => {
     expect(urls.join(" ")).not.toContain("draft-case-study");
   });
 
-  it("keeps llms.txt supplementary and excludes unpublished content", () => {
+  it("starts llms.txt with facts and excludes unpublished content", () => {
     const llms = createLlmsText(cmsContent);
 
     expect(llms).toContain("[About Ahmed]");
     expect(llms).toContain("Published case study");
     expect(llms).not.toContain("Draft case study");
-    expect(llms).toContain("supplementary, experimental discovery aid");
+    expect(llms).toMatch(/^# Ahmed Aziz Mhiri\n\n> Ahmed Aziz Mhiri/);
+    expect(llms.indexOf("## ")).toBeLessThan(llms.indexOf("[About Ahmed]"));
     expect(llms).toContain(
       "Open to selected freelance projects and building toward international full-time opportunities from 2027.",
     );

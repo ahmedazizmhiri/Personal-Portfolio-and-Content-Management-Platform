@@ -384,26 +384,8 @@ const pageSeeds: PageSeed[] = [
     seoDescription:
       "Ahmed Aziz Mhiri leads digital projects for hotels and travel agencies from Sousse, Tunisia: automation, booking platforms, websites and analytics.",
     navigation: true,
-    sections: [
-      {
-        section_type: "hero",
-        title: "Ahmed Aziz Mhiri",
-        subtitle:
-          "I take the problems hotels and travel agencies face every day and deliver the project, tool or analysis that solves them.",
-      },
-      { section_type: "featured_projects", title: "Projects" },
-      { section_type: "experience_list", title: "Experience" },
-      { section_type: "skills", title: "Expertise" },
-      { section_type: "certifications_grid", title: "Certifications" },
-      {
-        section_type: "cta",
-        title: "Have a digital project in travel or hospitality?",
-        description:
-          "I take on selected freelance projects, and I am looking for a full-time role abroad from 2027.",
-        cta_label: "Contact me",
-        cta_href: "/contact",
-      },
-    ],
+    // The texts of the flight are in data/story.ts until the CMS has its own.
+    sections: [{ section_type: "hero" }],
   },
   {
     key: "projects",
@@ -411,7 +393,7 @@ const pageSeeds: PageSeed[] = [
     title: "Projects",
     seoTitle: "Digital Projects for Hotels & Travel Agencies",
     seoDescription:
-      "Nine digital projects by Ahmed Aziz Mhiri: hotel invoice control, a UK travel agency relaunch, a hotel media library, an excursion booking platform and more.",
+      "Digital projects by Ahmed Aziz Mhiri: hotel invoice control, a UK travel agency relaunch, a hotel media library, an excursion booking platform and more.",
     navigation: true,
     sections: [{ section_type: "projects_grid", title: "Projects" }],
   },
@@ -503,27 +485,7 @@ const pageSeeds: PageSeed[] = [
     seoDescription:
       "Ahmed Aziz Mhiri studies Big Data Analytics and E-Commerce (Master's) at IHEC Carthage, after a Bachelor's in Business Intelligence with an average of 17.11/20.",
     navigation: false,
-    sections: [
-      {
-        section_type: "custom_cards",
-        title: "Education",
-        layout_variant: "grid-2",
-        items: [
-          {
-            title: "Master's in Big Data Analytics & E-Commerce",
-            subtitle: "IHEC Carthage, 2025 to 2027",
-            description:
-              "Big data, machine learning, artificial intelligence, NoSQL databases and e-commerce.",
-          },
-          {
-            title: "Bachelor's in Business Intelligence",
-            subtitle: "IHEC Carthage, 2022 to 2025",
-            description:
-              "Overall average of 17.11/20. Final-year project graded 19.5/20. Mention Excellent.",
-          },
-        ],
-      },
-    ],
+    sections: [{ section_type: "education_list", title: "Education" }],
   },
   {
     key: "certifications",
@@ -560,7 +522,7 @@ const pages: Row[] = pageSeeds.map((seed) => ({
   seo_description: seed.seoDescription,
   open_graph_title: seed.seoTitle,
   open_graph_description: seed.seoDescription,
-  open_graph_image: socialImage,
+  open_graph_image: "",
   navigation_label: seed.title,
   navigation_order: navigationOrder[seed.key],
   show_in_navigation: seed.navigation,
@@ -779,6 +741,8 @@ export const contentSnapshot: Record<string, Row[]> = {
       start_date: "Oct 2025",
       end_date: "Jun 2027",
       status: "In progress",
+      description:
+        "Big data, machine learning, artificial intelligence, NoSQL databases and e-commerce.",
       location: "Carthage, Tunisia",
     },
     {
@@ -788,6 +752,8 @@ export const contentSnapshot: Record<string, Row[]> = {
       end_date: "Jun 2025",
       status:
         "Overall average 17.11/20, final-year project 19.5/20, Mention Excellent",
+      description:
+        "Overall average of 17.11/20. Final-year project graded 19.5/20. Mention Excellent.",
       location: "Carthage, Tunisia",
     },
   ]),

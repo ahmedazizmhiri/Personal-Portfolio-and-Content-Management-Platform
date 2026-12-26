@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   type FormEvent,
   useCallback,
@@ -9,20 +10,25 @@ import {
   useRef,
   useState,
 } from "react";
-import { FiEdit2, FiPlus, FiSave, FiTrash2 } from "react-icons/fi";
+import { FiExternalLink, FiMenu, FiPlus, FiSave } from "react-icons/fi";
 
 import {
-  cmsBlockOptions,
   cmsBlockRegistry,
   normalizeCmsBlockType,
   variantsForBlock,
 } from "@/lib/cms-block-registry";
+import {
+  isOrderedCmsTable,
+  type OrderedCmsTable,
+  orderedLists,
+} from "@/lib/cms-columns";
 import type {
   AdminContentSnapshot,
   CmsTableName,
   ContactMessage,
   MessageAction,
 } from "@/lib/cms-types";
+import { sceneForPage, sceneForProject } from "@/lib/scenes";
 
 import {
   adminApiError,
@@ -34,32 +40,34 @@ import {
   readJsonObject,
 } from "./admin-api";
 import { getProjectCompleteness } from "@/lib/content-completeness";
-import {
-  type CmsField,
-  CmsFieldInput,
-  docxMimeTypes,
-  imageMimeTypes,
-  pdfMimeTypes,
-} from "./cms-field-input";
+import { buttonClass, mainButtonClass } from "./admin-buttons";
+import { type CmsField, CmsFieldInput } from "./cms-field-input";
 import { ContactMessagesPanel } from "./contact-messages-panel";
 import {
   type BuilderTable,
   PageBuilder,
   ProjectBuilder,
 } from "./content-builder";
+import { ContentList, isShown, SiteLink } from "./content-list";
+import { DesignTextsOffer } from "./design-texts-offer";
+import {
+  addressOf,
+  advancedTables,
+  type EditableTable,
+  emptyRow,
+  everydayTables,
+  isUsedByBlock,
+  normalizeEditorRow,
+  type Row,
+  type Section,
+  sectionOf,
+  sections,
+} from "./content-sections";
 import { MediaLibrary } from "./media-library";
 import { RevisionHistory } from "./revision-history";
 import { SettingsPanel } from "./settings-panel";
+import { inFlightOrder, StoryEditor } from "./story-editor";
 
-type Row = Record<string, unknown>;
-type EditableTable = Exclude<CmsTableName, "site_settings" | "contact_messages" | "uploads">;
-type Section = {
-  table: EditableTable;
-  label: string;
-  description: string;
-  fields: CmsField[];
-  singleton?: boolean;
-};
 type View =
   | "overview"
   | "page_builder"
@@ -68,525 +76,6 @@ type View =
   | "contact_messages"
   | "uploads"
   | "settings";
-
-const navigationGroups: { label: string; tables: EditableTable[] }[] = [
-  { label: "Main content", tables: ["profile", "hero", "about"] },
-  { label: "Career & portfolio", tables: ["projects", "project_sections", "experience", "volunteering", "certifications"] },
-  { label: "Details", tables: ["skills", "education", "resumes", "social_links"] },
-  {
-    label: "Builder data",
-    tables: [
-      "pages",
-      "page_sections",
-      "page_section_items",
-      "project_section_items",
-      "project_media",
-    ],
-  },
-];
-
-const imageAccept = ".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp";
-const pdfAccept = ".pdf,application/pdf";
-const docxAccept = ".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document";
-
-const skillCategories = [
-  "Data & Business Intelligence",
-  "Marketing & Customer Growth",
-  "Automation & Operations",
-  "Big Data & AI — Academic & Applied",
-  "Technical Stack",
-] as const;
-
-const sections: Section[] = [
-  {
-    table: "profile",
-    label: "Personal info",
-    singleton: true,
-    description: "Identity, positioning and public contact details.",
-    fields: [
-      { key: "full_name", label: "Full name", required: true },
-      { key: "headline", label: "Headline" },
-      { key: "tagline", label: "Tagline" },
-      { key: "secondary_line", label: "Secondary line" },
-      { key: "location", label: "Location" },
-      { key: "email", label: "Email", kind: "email" },
-      { key: "linkedin_url", label: "LinkedIn URL", kind: "external-url" },
-      { key: "github_url", label: "GitHub URL", kind: "external-url" },
-      {
-        key: "avatar_url",
-        label: "Avatar",
-        kind: "asset-image",
-        bucket: "public-assets",
-        accept: imageAccept,
-        allowedMimeTypes: imageMimeTypes,
-      },
-      { key: "availability", label: "Availability" },
-      { key: "short_bio", label: "Short bio", kind: "textarea" },
-      { key: "about_text", label: "About text", kind: "textarea" },
-      { key: "about_focus", label: "Focus points", kind: "list" },
-      { key: "published", label: "Published", kind: "checkbox" },
-    ],
-  },
-  {
-    table: "hero",
-    label: "Home intro",
-    singleton: true,
-    description: "Homepage copy and calls to action.",
-    fields: [
-      { key: "eyebrow", label: "Eyebrow" },
-      { key: "title", label: "Title" },
-      { key: "subtitle", label: "Subtitle" },
-      { key: "tagline", label: "Tagline" },
-      { key: "dynamic_titles", label: "Dynamic titles", kind: "list" },
-      { key: "primary_cta_label", label: "Primary CTA label" },
-      { key: "primary_cta_href", label: "Primary CTA link" },
-      { key: "secondary_cta_label", label: "Secondary CTA label" },
-      { key: "secondary_cta_href", label: "Secondary CTA link" },
-      { key: "published", label: "Published", kind: "checkbox" },
-    ],
-  },
-  {
-    table: "about",
-    label: "About page",
-    singleton: true,
-    description: "About page introduction and highlights.",
-    fields: [
-      { key: "title", label: "Title" },
-      { key: "body", label: "Body", kind: "textarea" },
-      { key: "highlights", label: "Highlights", kind: "list" },
-      {
-        key: "avatar_url",
-        label: "Avatar",
-        kind: "asset-image",
-        bucket: "public-assets",
-        accept: imageAccept,
-        allowedMimeTypes: imageMimeTypes,
-      },
-      { key: "published", label: "Published", kind: "checkbox" },
-    ],
-  },
-  {
-    table: "skills",
-    label: "Skills",
-    description: "Skills grouped by recruiter-friendly categories.",
-    fields: [
-{ key: "name", label: "Skill", required: true },
-{ key: "category", label: "Category", kind: "select", options: skillCategories, required: true },
-{
-  key: "icon_key",
-  label: "Icon key",
-  placeholder: "SiPython",
-  helpText: "React Icons export key. Supported families: Si*, Fa* and Tb*.",
-  example: "SiPython, FaDatabase or TbRobot",
-},
-{
-  key: "icon_color",
-  label: "Icon color",
-  placeholder: "#3776ab",
-  helpText: "Optional six-digit hexadecimal color.",
-  example: "#3776ab",
-},
-{ key: "description", label: "Description", kind: "textarea" },
-      { key: "sort_order", label: "Sort order", kind: "number" },
-      { key: "published", label: "Published", kind: "checkbox" },
-    ],
-  },
-  {
-    table: "projects",
-    label: "Projects",
-    description: "Project cards and detail metadata.",
-    fields: [
-      { key: "title", label: "Title", required: true },
-      { key: "slug", label: "Slug", required: true },
-      { key: "type", label: "Type" },
-      { key: "organisation", label: "Organisation / client" },
-      { key: "status", label: "Status", kind: "select", options: ["draft", "preparation", "published", "archived"], required: true },
-      { key: "project_group", label: "Project group", kind: "select", options: ["Featured Projects", "Professional Projects", "Additional Projects", "Technical Foundations", "Preparation", "Archived"] },
-      { key: "summary", label: "Summary", kind: "textarea" },
-      { key: "description", label: "Description", kind: "textarea" },
-      {
-        key: "cover_image_url",
-        label: "Cover image",
-        kind: "asset-image",
-        bucket: "project-images",
-        accept: imageAccept,
-        allowedMimeTypes: imageMimeTypes,
-      },
-      {
-        key: "card_image_url",
-        label: "Project card image",
-        kind: "asset-image",
-        bucket: "project-images",
-        accept: imageAccept,
-        allowedMimeTypes: imageMimeTypes,
-      },
-      { key: "tags", label: "Tags", kind: "list" },
-      { key: "tools", label: "Tools", kind: "list" },
-      { key: "github_url", label: "GitHub URL", kind: "external-url" },
-      { key: "linkedin_url", label: "LinkedIn URL", kind: "external-url" },
-      { key: "demo_url", label: "Demo URL", kind: "external-url" },
-      {
-        key: "case_study_url",
-        label: "External case study URL",
-        kind: "external-url",
-      },
-      { key: "seo_title", label: "SEO title" },
-      { key: "seo_description", label: "SEO description", kind: "textarea" },
-      { key: "open_graph_image", label: "Open Graph image", kind: "asset-image", bucket: "project-images", accept: imageAccept, allowedMimeTypes: imageMimeTypes },
-      { key: "sort_order", label: "Sort order", kind: "number" },
-      { key: "projects_page_order", label: "Projects page order", kind: "number" },
-      { key: "home_featured_order", label: "Home featured order", kind: "number" },
-      { key: "featured", label: "Featured", kind: "checkbox" },
-      { key: "published", label: "Published", kind: "checkbox" },
-    ],
-  },
-  {
-    table: "project_sections",
-    label: "Project page content",
-    description: "Text blocks displayed on each project page. Choose the project by name.",
-    fields: [
-      { key: "project_id", label: "Project", kind: "select", required: true },
-      {
-        key: "section_type",
-        label: "Section type",
-        kind: "select",
-        options: [
-          { label: cmsBlockRegistry.rich_text.label, value: "rich_text" },
-          {
-            label: cmsBlockRegistry.media_gallery.label,
-            value: "media_gallery",
-          },
-        ],
-        required: true,
-      },
-      {
-        key: "layout_variant",
-        label: "Layout",
-        kind: "select",
-        options: cmsBlockRegistry.rich_text.variants,
-        required: true,
-      },
-      { key: "title", label: "Title", required: true },
-      { key: "body", label: "Body", kind: "textarea" },
-      { key: "bullets", label: "Bullets", kind: "list" },
-      { key: "sort_order", label: "Sort order", kind: "number" },
-      { key: "is_visible", label: "Visible", kind: "checkbox" },
-      { key: "is_archived", label: "Archived", kind: "checkbox" },
-    ],
-  },
-  {
-    table: "project_section_items", label: "Project Section Items", description: "Ordered labels, metrics and supporting details inside case-study sections.",
-    fields: [
-      { key: "project_section_id", label: "Project section", kind: "select", required: true }, { key: "label", label: "Label" },
-      { key: "value", label: "Value" }, { key: "description", label: "Description", kind: "textarea" },
-      { key: "display_order", label: "Display order", kind: "number" }, { key: "is_visible", label: "Visible", kind: "checkbox" },
-    ],
-  },
-  {
-    table: "project_media", label: "Project Media", description: "Screenshots and demonstrations attached to project pages.",
-    fields: [
-      { key: "project_id", label: "Project", kind: "select", required: true },
-      { key: "media_url", label: "Media", kind: "asset-image", bucket: "project-images", accept: imageAccept, allowedMimeTypes: imageMimeTypes, required: true },
-      { key: "alt_text", label: "Accessible alt text", required: true }, { key: "caption", label: "Caption", kind: "textarea" },
-      { key: "media_type", label: "Media type", kind: "select", options: ["image","video","document"] },
-      { key: "display_order", label: "Display order", kind: "number" }, { key: "is_visible", label: "Visible", kind: "checkbox" },
-    ],
-  },
-  {
-    table: "experience",
-    label: "Work experience",
-    description: "Career timeline, company logos and achievements.",
-    fields: [
-      { key: "company", label: "Company", required: true },
-      { key: "role", label: "Role", required: true },
-      { key: "location", label: "Location" },
-      { key: "start_date", label: "Start date" },
-      { key: "end_date", label: "End date" },
-      {
-        key: "logo_url",
-        label: "Company logo",
-        kind: "asset-image",
-        bucket: "public-assets",
-        accept: imageAccept,
-        allowedMimeTypes: imageMimeTypes,
-      },
-      { key: "points", label: "Achievements", kind: "list" },
-      { key: "tools", label: "Tools", kind: "list" },
-      { key: "sort_order", label: "Sort order", kind: "number" },
-      { key: "published", label: "Published", kind: "checkbox" },
-    ],
-  },
-  {
-    table: "education",
-    label: "Education",
-    description: "Education and training records.",
-    fields: [
-      { key: "institution", label: "Institution", required: true },
-      { key: "degree", label: "Degree", required: true },
-      { key: "start_date", label: "Start date" },
-      { key: "end_date", label: "End date" },
-      { key: "status", label: "Status" },
-      { key: "location", label: "Location" },
-      { key: "sort_order", label: "Sort order", kind: "number" },
-      { key: "published", label: "Published", kind: "checkbox" },
-    ],
-  },
-  {
-    table: "certifications",
-    label: "Certifications",
-    description: "Credentials displayed on the CV page.",
-    fields: [
-      { key: "name", label: "Certification name", required: true },
-      { key: "issuer", label: "Issuer" },
-      { key: "date", label: "Date" },
-      { key: "credential_url", label: "Credential URL", kind: "external-url" },
-      { key: "credential_id", label: "Credential ID" },
-      {
-        key: "image_url",
-        label: "Certification image",
-        kind: "asset-image",
-        bucket: "public-assets",
-        accept: imageAccept,
-        allowedMimeTypes: imageMimeTypes,
-      },
-      { key: "description", label: "Description", kind: "textarea" },
-      { key: "tags", label: "Skills and tags", kind: "list" },
-      { key: "sort_order", label: "Sort order", kind: "number" },
-      { key: "published", label: "Published", kind: "checkbox" },
-    ],
-  },
-  {
-    table: "resumes",
-    label: "CV downloads",
-    description: "PDF and DOCX variants available for download.",
-    fields: [
-      { key: "label", label: "Label", required: true },
-      { key: "variant", label: "Variant", required: true },
-      {
-        key: "pdf_url",
-        label: "PDF file",
-        kind: "asset-document",
-        bucket: "resumes",
-        accept: pdfAccept,
-        allowedMimeTypes: pdfMimeTypes,
-      },
-      {
-        key: "docx_url",
-        label: "DOCX file",
-        kind: "asset-document",
-        bucket: "resumes",
-        accept: docxAccept,
-        allowedMimeTypes: docxMimeTypes,
-      },
-      { key: "sort_order", label: "Sort order", kind: "number" },
-      { key: "published", label: "Published", kind: "checkbox" },
-    ],
-  },
-{
-  table: "social_links",
-  label: "Social links",
-  description:
-    "CMS-driven professional, freelance and external profiles. New platforms can be added without code changes.",
-  fields: [
-    {
-      key: "label",
-      label: "Label",
-      required: true,
-      placeholder: "Upwork",
-    },
-    {
-      key: "slug",
-      label: "Slug",
-      required: true,
-      placeholder: "upwork",
-      helpText:
-        "Stable lowercase identifier used for analytics and rendering.",
-      example: "linkedin, github, malt, upwork, tableau-public",
-    },
-    {
-      key: "url",
-      label: "URL",
-      kind: "external-url",
-      required: true,
-      placeholder: "https://example.com/profile",
-    },
-    {
-      key: "link_group",
-      label: "Link group",
-      kind: "select",
-      required: true,
-      options: [
-        { label: "Primary", value: "primary" },
-        { label: "Freelance", value: "freelance" },
-      ],
-    },
-    {
-      key: "icon_key",
-      label: "Icon key",
-      placeholder: "github",
-      helpText:
-        "Optional built-in icon key. Unknown keys automatically use a generic link icon.",
-    },
-    {
-      key: "icon_url",
-      label: "Custom icon",
-      kind: "asset-image",
-      bucket: "public-assets",
-      accept: imageAccept,
-      allowedMimeTypes: imageMimeTypes,
-      helpText:
-        "Optional CMS-managed icon. This takes priority over Icon key.",
-    },
-    {
-      key: "show_in_contact",
-      label: "Show in Contact",
-      kind: "checkbox",
-    },
-    {
-      key: "show_in_footer",
-      label: "Show in Footer",
-      kind: "checkbox",
-    },
-    {
-      key: "include_in_same_as",
-      label: "Include in SEO sameAs",
-      kind: "checkbox",
-      helpText:
-        "Include this HTTPS professional profile in the Person structured-data identity graph.",
-    },
-    {
-      key: "sort_order",
-      label: "Sort order",
-      kind: "number",
-    },
-    {
-      key: "published",
-      label: "Published",
-      kind: "checkbox",
-    },
-  ],
-},
-  {
-    table: "pages", label: "Page settings", description: "Page titles, publication and search/social preview information.",
-    fields: [
-      { key: "title", label: "Page title", required: true, group: "Page settings" },
-      { key: "slug", label: "Canonical path", required: true, readOnly: true, helpText: "Routes are code-owned so links cannot be broken from the CMS.", group: "Page settings" },
-      { key: "is_published", label: "Published", kind: "checkbox", group: "Page settings" },
-      { key: "seo_title", label: "SEO title", group: "SEO & social preview" },
-      { key: "seo_description", label: "SEO description", kind: "textarea", group: "SEO & social preview" }, { key: "open_graph_title", label: "Social preview title", group: "SEO & social preview" },
-      { key: "open_graph_description", label: "Social preview description", kind: "textarea", group: "SEO & social preview" },
-      { key: "open_graph_image", label: "Social preview image", kind: "asset-image", bucket: "public-assets", accept: imageAccept, allowedMimeTypes: imageMimeTypes, group: "SEO & social preview" },
-      { key: "navigation_label", label: "Navigation label", helpText: "Keep this short; the page route remains canonical.", group: "Navigation" },
-      { key: "navigation_order", label: "Navigation order", kind: "number", group: "Navigation" },
-      { key: "show_in_navigation", label: "Show in primary navigation", kind: "checkbox", group: "Navigation" },
-      { key: "show_in_footer", label: "Show in footer", kind: "checkbox", group: "Navigation" },
-      { key: "page_key", label: "Stable page key", required: true, readOnly: true, advanced: true, helpText: "Internal identifier used by templates and migrations.", group: "Advanced identifiers" },
-    ],
-  },
-  {
-    table: "page_sections", label: "Page layout", description: "Control the visible sections and text on each page.",
-    fields: [
-      { key: "page_id", label: "Page", kind: "select", required: true }, { key: "section_key", label: "Stable section key", required: true, readOnly: true, advanced: true, helpText: "Generated by the builder and kept stable for revisions." },
-      { key: "section_type", label: "Block type", kind: "select", options: cmsBlockOptions, required: true },
-      { key: "title", label: "Title" }, { key: "subtitle", label: "Subtitle" }, { key: "description", label: "Description", kind: "textarea" },
-      { key: "cta_label", label: "CTA label" }, { key: "cta_href", label: "CTA destination" },
-      { key: "secondary_cta_label", label: "Secondary CTA label" }, { key: "secondary_cta_href", label: "Secondary CTA destination" },
-      { key: "layout_variant", label: "Layout variant", kind: "select", options: cmsBlockRegistry.rich_text.variants, required: true }, { key: "display_order", label: "Display order", kind: "number" },
-      { key: "is_visible", label: "Visible", kind: "checkbox" }, { key: "is_archived", label: "Archived", kind: "checkbox" },
-    ],
-  },
-  {
-    table: "volunteering", label: "Volunteering", description: "Volunteer roles, organisation logos and related certifications.",
-    fields: [
-      { key: "role", label: "Role", required: true },
-      { key: "organisation", label: "Organisation", required: true }, { key: "start_date", label: "Start date" },
-      { key: "end_date", label: "End date" }, { key: "date_label", label: "Date label" }, { key: "domain", label: "Domain" },
-      { key: "logo_url", label: "Organisation logo", kind: "asset-image", bucket: "public-assets", accept: imageAccept, allowedMimeTypes: imageMimeTypes },
-      { key: "logo_alt", label: "Logo description" },
-      { key: "certification_id", label: "Related certification", kind: "select" },
-      { key: "summary", label: "Summary", kind: "textarea" }, { key: "description_items", label: "Details", kind: "list" },
-      { key: "focus_areas", label: "Focus areas", kind: "list" }, { key: "sort_order", label: "Sort order", kind: "number" },
-      { key: "published", label: "Published", kind: "checkbox" }, { key: "archived", label: "Archived", kind: "checkbox" },
-    ],
-  },
-  {
-    table: "page_section_items", label: "Section Cards & Media", description: "Repeatable cards, stats, links and media for flexible page sections.",
-    fields: [
-      { key: "page_section_id", label: "Page block", kind: "select", required: true }, { key: "title", label: "Title" },
-      { key: "subtitle", label: "Subtitle" }, { key: "description", label: "Description", kind: "textarea" },
-      { key: "link_label", label: "Link label" }, { key: "link_url", label: "Link destination" },
-      { key: "media_url", label: "Media", kind: "asset-image", bucket: "public-assets", accept: imageAccept, allowedMimeTypes: imageMimeTypes },
-      { key: "media_alt", label: "Media alt text" }, { key: "display_order", label: "Display order", kind: "number" },
-      { key: "is_visible", label: "Visible", kind: "checkbox" },
-    ],
-  },
-];
-
-const emptyRow = (section: Section): Row => {
-  const row = Object.fromEntries(section.fields.map((field) => [
-    field.key,
-    field.kind === "checkbox"
-      ? false
-      : field.kind === "number"
-        ? 0
-        : field.kind === "list"
-          ? []
-          : "",
-  ]));
-
-if (section.table === "projects") {
-  row.status = "draft";
-}
-
-if (section.table === "social_links") {
-  row.link_group = "primary";
-  row.show_in_contact = true;
-  row.show_in_footer = true;
-  row.include_in_same_as = false;
-  row.published = true;
-}
-
-if (
-  section.table === "project_sections" ||
-  section.table === "page_sections"
-) {
-  row.section_type = "rich_text";
-  row.layout_variant = "default";
-  row.is_visible = true;
-  row.is_archived = false;
-}
-
-return row;
-};
-const normalizeEditorRow = (section: Section, source: Row): Row => {
-  const normalized: Row = { ...source };
-
-  for (const field of section.fields) {
-    const value = source[field.key];
-
-    if (value !== null && value !== undefined) continue;
-
-    switch (field.kind) {
-      case "checkbox":
-        normalized[field.key] = false;
-        break;
-
-      case "number":
-        normalized[field.key] = 0;
-        break;
-
-      case "list":
-        normalized[field.key] = [];
-        break;
-
-      default:
-        normalized[field.key] = "";
-        break;
-    }
-  }
-
-  return normalized;
-};
 
 const rowsFor = (snapshot: AdminContentSnapshot, table: CmsTableName): Row[] =>
   (Array.isArray(snapshot[table]) ? snapshot[table] : []).filter(isRecord);
@@ -605,15 +94,17 @@ const actionSuccessMessage: Record<MessageAction, string> = {
   resend_notification: "Notification delivery retried.",
 };
 
-const inputCardTitle = (row: Row, index: number) => String(
-  row.full_name
-  ?? row.title
-  ?? row.name
-  ?? row.company
-  ?? row.institution
-  ?? row.label
-  ?? `Entry ${index + 1}`,
-);
+const pageTables: EditableTable[] = [
+  "pages",
+  "page_sections",
+  "page_section_items",
+];
+const projectTables: EditableTable[] = [
+  "projects",
+  "project_sections",
+  "project_section_items",
+  "project_media",
+];
 
 const archivableTables = new Set<EditableTable>([
   "projects",
@@ -699,10 +190,9 @@ const linkedProjectIssue = (
   row: Row,
   projects: Row[],
 ) => {
-  if (table !== "page_section_items" || typeof row.link_url !== "string") {
-    return null;
-  }
-  const match = /^\/projects\/([^/?#]+)\/?$/.exec(row.link_url.trim());
+  const isLinked = table === "page_section_items" || table === "story_chapters";
+  if (!isLinked || typeof row.link_url !== "string") return null;
+  const match = /^\/projects\/([^/?#]+)/.exec(row.link_url.trim());
   if (!match) return null;
   const linked = projects.find((project) => project.slug === match[1]);
 
@@ -710,6 +200,24 @@ const linkedProjectIssue = (
     ? null
     : "Linked project is missing or unpublished.";
 };
+
+/** Lists whose order can be changed where they are shown as a whole. */
+const isSortable = (table: EditableTable): table is OrderedCmsTable =>
+  isOrderedCmsTable(table) && !orderedLists[table].parent;
+
+/** Rows in the order of the site, for lists that have one. */
+const inSiteOrder = (table: EditableTable, rows: Row[]) => {
+  if (!isSortable(table)) return rows;
+  const { column } = orderedLists[table];
+  return [...rows].sort(
+    (left, right) => Number(left[column] ?? 0) - Number(right[column] ?? 0),
+  );
+};
+
+const savedMessage = (row: Row) =>
+  isShown(row)
+    ? "Saved. The site shows it in a few seconds."
+    : "Saved. It is not on the site yet.";
 
 const recordIssues = (
   table: EditableTable,
@@ -763,10 +271,14 @@ const MESSAGE_REFRESH_INTERVAL_MS = 5 * 60_000;
 export const AdminDashboard = ({
   content,
   email,
+  offersDesignTexts = false,
 }: {
   content: AdminContentSnapshot;
   email?: string;
+  /** Whether the pages can still take over the short texts of the design. */
+  offersDesignTexts?: boolean;
 }) => {
+  const router = useRouter();
   const [view, setView] = useState<View>("overview");
   const [records, setRecords] = useState<Record<string, Row[]>>(() =>
     Object.fromEntries(sections.map((section) => [section.table, rowsFor(content, section.table)])),
@@ -819,6 +331,9 @@ export const AdminDashboard = ({
   const [logoutPending, setLogoutPending] = useState(false);
   const messageRefreshIdRef = useRef(0);
   const duplicateIdempotencyKeysRef = useRef(new Map<string, string>());
+  const isReorderingRef = useRef(false);
+  /** On small screens the menu makes room for what was chosen. */
+  const [menuOpen, setMenuOpen] = useState(false);
   const initialUploads = useMemo(() => parseUploads(content.uploads), [content.uploads]);
 
   const request = useCallback<AdminRequest>(
@@ -1008,9 +523,7 @@ export const AdminDashboard = ({
           "project_section_items"
         ? projectSectionItems
         : active
-          ? records[
-              active.table
-            ] ?? []
+          ? inSiteOrder(active.table, records[active.table] ?? [])
           : [];
 
   const activeFields = useMemo(() => {
@@ -1031,8 +544,41 @@ export const AdminDashboard = ({
                 "project_section_items" &&
               field.key ===
                 "project_section_id"
+            ) ||
+            // These two pages always show the whole sky.
+            (
+              active.table === "pages" &&
+              field.key === "scene" &&
+              ["home", "projects"].includes(String(draft.page_key ?? ""))
             )
           ),
+      )
+      .map((field): CmsField => {
+        if (field.kind !== "scene") return field;
+        if (active.table === "projects") {
+          const slug = String(draft.slug ?? "");
+          return { ...field, automatic: sceneForProject({ slug }) };
+        }
+        if (active.table === "pages") {
+          const pageKey = String(draft.page_key ?? "");
+          return { ...field, automatic: sceneForPage({ pageKey }) };
+        }
+        const hasEarth = (records.story_chapters ?? []).some(
+          (row) => row.scene === "world" && row.id !== draft.id,
+        );
+        return hasEarth
+          ? {
+              ...field,
+              scenes: field.scenes.filter((scene) => scene !== "world"),
+              helpText: `${field.helpText} The Earth is already your last stop.`,
+            }
+          : field;
+      })
+      .map((field): CmsField =>
+        active.table === "page_sections" &&
+        !isUsedByBlock(normalizeCmsBlockType(draft.section_type), field.key)
+          ? { ...field, unused: true }
+          : field,
       )
       .map((field) => field.key === "project_id"
       ? {
@@ -1042,6 +588,17 @@ export const AdminDashboard = ({
             value: String(project.id ?? ""),
           })).filter((option) => option.value),
         }
+      : active.table === "skills" && field.key === "category"
+        ? {
+            ...field,
+            suggestions: [
+              ...new Set(
+                inSiteOrder("skills", records.skills ?? []).map((skill) =>
+                  String(skill.category ?? ""),
+                ),
+              ),
+            ].filter(Boolean),
+          }
       : field.key === "page_id"
         ? {
             ...field,
@@ -1109,21 +666,27 @@ export const AdminDashboard = ({
       : field);
   }, [
     active,
+    draft.id,
+    draft.page_key,
     draft.section_type,
+    draft.slug,
     records.certifications,
     records.page_sections,
     records.pages,
     records.project_sections,
     records.projects,
+    records.skills,
+    records.story_chapters,
   ]);
   const activeFieldGroups = useMemo(() => {
     const grouped = new Map<string, CmsField[]>();
-    activeFields.forEach((field) => {
+    activeFields.filter(({ unused }) => !unused).forEach((field) => {
       const group = field.group ?? "";
       grouped.set(group, [...(grouped.get(group) ?? []), field]);
     });
     return [...grouped.entries()];
   }, [activeFields]);
+  const unusedFields = activeFields.filter(({ unused }) => unused);
   const activeBlockDefinition = useMemo(() => {
     if (
       active?.table !== "page_sections" &&
@@ -1139,29 +702,9 @@ export const AdminDashboard = ({
       definition: cmsBlockRegistry[blockType],
     };
   }, [active, draft.section_type]);
-  const stats = useMemo(() => ({
-    skills: records.skills?.length ?? 0,
-    projects: records.projects?.length ?? 0,
-    experience: records.experience?.length ?? 0,
-    certifications: records.certifications?.length ?? 0,
-    resumes: records.resumes?.length ?? 0,
-    unread: messages.filter((message) => message.status === "new").length,
-  }), [messages, records]);
-  const projectChecklist = useMemo(() => {
-    if (active?.table !== "projects") return null;
-    const completeness = getProjectCompleteness(
-      draft,
-      projectSectionsFor(draft, records),
-    );
-    return {
-      ...completeness,
-      warnings: [
-        ...completeness.warnings,
-        ...recordIssues("projects", draft, records),
-      ],
-    };
-  }, [active?.table, draft, records]);
-
+  const unread = messages.filter(({ status }) => status === "new").length;
+  const online = (table: EditableTable) =>
+    (records[table] ?? []).filter(isShown).length;
   const refreshMessages = useCallback(async () => {
     const refreshId = ++messageRefreshIdRef.current;
     try {
@@ -1235,6 +778,13 @@ export const AdminDashboard = ({
   setContentStatus("");
 };
 
+  /** The whole list an entry belongs to, when it is known here. */
+  const siblingsOf = (table: EditableTable) => {
+    if (table === "project_sections") return projectContentSections;
+    if (table === "project_section_items") return projectSectionItems;
+    return isSortable(table) ? (records[table] ?? []) : null;
+  };
+
   const beginAdd = (
     section: Section,
   ) => {
@@ -1283,6 +833,15 @@ export const AdminDashboard = ({
         activeSelectedProjectSectionItemId;
     }
 
+    const siblings = siblingsOf(section.table);
+    if (siblings && isOrderedCmsTable(section.table)) {
+      const { column } = orderedLists[section.table];
+      const places = siblings.map((other) => Number(other[column] ?? 0));
+      row[column] = section.newestFirst
+        ? Math.min(10, ...places) - 10
+        : Math.max(-10, ...places) + 10;
+    }
+
     setDraft(
       row,
     );
@@ -1322,6 +881,7 @@ export const AdminDashboard = ({
   }, []);
 
   const selectView = (target: View) => {
+    setMenuOpen(false);
     if (target === view) {
       cancelEdit();
       return;
@@ -1363,7 +923,7 @@ export const AdminDashboard = ({
       if (process.env.NODE_ENV !== "production") {
         console.debug("CMS save failed", { status: response.status, data });
       }
-      setContentStatus(adminApiError(data));
+      setContentStatus(adminApiError(data, sectionOf(table)?.fields));
       return null;
     }
 
@@ -1394,15 +954,87 @@ export const AdminDashboard = ({
     const savedRow = await persistRow(active.table, draft);
     if (!savedRow) return;
 
-    setRecords((current) => {
-      const next = [...(current[active.table] ?? [])];
-      if (editing === -1) next.push(savedRow);
-      else if (editing !== null) next[editing] = savedRow;
-      return { ...current, [active.table]: next };
-    });
-    setContentStatus("Saved.");
+    replaceRecord(active.table, savedRow);
+    if (active.table === "projects") {
+      // The rest of a new project is written in its workspace.
+      setContentStatus("Saved. Opening the workspace...");
+      router.push(`/admin/projects/${String(savedRow.id)}`);
+      return;
+    }
+    setContentStatus(savedMessage(savedRow));
     setEditing(null);
     setDraft({});
+  };
+
+  /** Saves an order, or copies the built-in story. Several rows change at once. */
+  const changeList = async (
+    table: OrderedCmsTable,
+    change: { action: "reorder"; table: string; ids: string[] }
+      | { action: "start_story" },
+    done: string,
+  ) => {
+    // A second click would start from the order before the first one.
+    if (isReorderingRef.current) return;
+    isReorderingRef.current = true;
+    setContentStatus("Saving...");
+    try {
+      const response = await request("/api/admin/content", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(change),
+      });
+      const data = await readJsonObject(response);
+      if (!response.ok || data.ok !== true || !Array.isArray(data.rows)) {
+        setContentStatus(adminApiError(data));
+        return;
+      }
+      data.rows.filter(isRecord).forEach((row) => replaceRecord(table, row));
+      setContentStatus(done);
+    } catch {
+      setContentStatus("The change could not be saved. Please try again.");
+    } finally {
+      isReorderingRef.current = false;
+    }
+  };
+
+  const reorder = (table: OrderedCmsTable, ids: string[]) =>
+    changeList(
+      table,
+      { action: "reorder", table, ids },
+      "Order saved. The site shows it in a few seconds.",
+    );
+
+  /** Swaps an entry with its neighbour in the order of the site. */
+  const moveRow = (
+    table: OrderedCmsTable,
+    rows: Row[],
+    row: Row,
+    step: -1 | 1,
+  ) => {
+    const ids = rows.map(({ id }) => String(id ?? ""));
+    const from = rows.indexOf(row);
+    const to = from + step;
+    if (from < 0 || to < 0 || to >= rows.length) return;
+    [ids[from], ids[to]] = [ids[to], ids[from]];
+    void reorder(table, ids);
+  };
+
+  const toggleRow = async (table: EditableTable, row: Row) => {
+    const section = sectionOf(table);
+    if (!section) return;
+    const shown = isShown(row);
+    setContentStatus("Saving...");
+    const saved = await persistRow(table, {
+      ...normalizeEditorRow(section, row),
+      ...("is_visible" in row
+        ? { is_visible: !shown }
+        : { published: !shown, ...(shown ? {} : { archived: false }) }),
+    });
+    if (!saved) return;
+    replaceRecord(table, saved);
+    setContentStatus(
+      shown ? "Hidden. Visitors cannot see it any more." : savedMessage(saved),
+    );
   };
 
   const remove = async (section: Section, index: number) => {
@@ -1418,8 +1050,8 @@ export const AdminDashboard = ({
     const archives = archivableTables.has(section.table);
     if (!window.confirm(
       archives
-        ? `Archive this ${section.label.toLowerCase()} entry?`
-        : `Permanently delete this ${section.label.toLowerCase()} entry?`,
+        ? `Archive this ${section.entry ?? "entry"}?`
+        : `Delete this ${section.entry ?? "entry"} for good? Hide it instead to keep it.`,
     )) return;
 
     const response = await request("/api/admin/content", {
@@ -1444,14 +1076,11 @@ export const AdminDashboard = ({
       else next.splice(index, 1);
       return { ...current, [section.table]: next };
     });
-    setContentStatus(returnedRow ? "Archived." : "Permanently deleted.");
+    setContentStatus(returnedRow ? "Archived." : "Deleted.");
   };
 
-  const sectionForTable = (table: BuilderTable) =>
-    sections.find((section) => section.table === table);
-
-  const editBuilderRecord = (table: BuilderTable, id: string) => {
-    const section = sectionForTable(table);
+  const editRecord = (table: EditableTable, id: string) => {
+    const section = sectionOf(table);
     const index = (records[table] ?? []).findIndex(
       (row) => String(row.id ?? "") === id,
     );
@@ -1463,13 +1092,12 @@ export const AdminDashboard = ({
     beginEdit(section, index);
   };
 
-  const addBuilderRecord = (table: BuilderTable, defaults: Row) => {
-    const section = sectionForTable(table);
+  const addRecord = (table: EditableTable, defaults: Row = {}) => {
+    const section = sectionOf(table);
     if (!section) return;
     selectView(table);
-    setEditing(-1);
-    setDraft({ ...emptyRow(section), ...defaults });
-    setContentStatus("");
+    beginAdd(section);
+    setDraft((current) => ({ ...current, ...defaults }));
   };
 
   const duplicateBuilderRecord = async (
@@ -1624,24 +1252,24 @@ export const AdminDashboard = ({
     setContentStatus("Order updated.");
   };
 
-  const hideBuilderRecord = async (table: BuilderTable, id: string) => {
+  const toggleBuilderRecord = (table: BuilderTable, id: string) => {
     const row = (records[table] ?? []).find(
       (candidate) => String(candidate.id ?? "") === id,
     );
-    if (!row) return;
-    setContentStatus("Hiding...");
-    const saved = await persistRow(table, { ...row, is_visible: false });
-    if (saved) {
-      replaceRecord(table, saved, id);
-      setContentStatus("Hidden from the public site.");
-    }
+    if (row) void toggleRow(table, row);
   };
 
   const archiveBuilderRecord = (table: BuilderTable, id: string) => {
-    const section = sectionForTable(table);
+    const section = sectionOf(table);
     const index = (records[table] ?? []).findIndex(
       (row) => String(row.id ?? "") === id,
     );
+    if (section && index >= 0) void remove(section, index);
+  };
+
+  const removeRow = (table: EditableTable, row: Row) => {
+    const section = sectionOf(table);
+    const index = (records[table] ?? []).indexOf(row);
     if (section && index >= 0) void remove(section, index);
   };
 
@@ -1700,6 +1328,79 @@ export const AdminDashboard = ({
     }
   };
 
+  const status = (
+    <p className="text-sm text-cyan-100" aria-live="polite">
+      {contentStatus}
+    </p>
+  );
+
+  const changeField = (key: string, value: unknown) =>
+    setDraft((current) => {
+      const next: Row = { ...current, [key]: value };
+      if (key === "section_type") {
+        const blockType =
+          active?.table === "page_sections"
+            ? normalizeCmsBlockType(value)
+            : value === "media_gallery"
+              ? "media_gallery"
+              : "rich_text";
+        next.layout_variant = variantsForBlock(blockType)[0];
+      }
+      // The address follows the title, until it is written by hand.
+      if (
+        active?.table === "projects" &&
+        key === "title" &&
+        current.slug === addressOf(String(current.title ?? ""))
+      ) {
+        next.slug = addressOf(String(value));
+      }
+      return next;
+    });
+
+  const fieldInput = (field: CmsField) => (
+    <CmsFieldInput
+      key={field.key}
+      field={field}
+      value={draft[field.key]}
+      request={request}
+      onChange={(value) => changeField(field.key, value)}
+    />
+  );
+
+  /** What the owner most often comes for. */
+  const tasks = [
+    {
+      title: "Tell a new chapter",
+      text: "The flight of the home page: its worlds, texts and order.",
+      start: () => selectView("story_chapters"),
+    },
+    {
+      title: "Add a project",
+      text: "A page of its own, with a 3D world, pictures and links.",
+      start: () => addRecord("projects"),
+    },
+    {
+      title: "Add a job",
+      text: "Company, role, dates, and what you do there.",
+      start: () => addRecord("experience"),
+    },
+    {
+      title: "Add a certificate",
+      text: "Its name, who issued it, and a picture or a link.",
+      start: () => addRecord("certifications"),
+    },
+    {
+      title: "Replace a CV",
+      text: "The PDF and Word files that visitors download.",
+      start: () => selectView("resumes"),
+    },
+    {
+      title: "Change a page",
+      text: "Its title, texts, place in the menu and search results.",
+      start: () => selectView("page_builder"),
+    },
+  ];
+
   const navButton = (target: View, label: string, badge = 0) => (
     <button
       type="button"
@@ -1723,9 +1424,13 @@ export const AdminDashboard = ({
         <div>
           <p className="Welcome-text text-sm uppercase">CMS Admin</p>
           <h1 className="mt-3 text-4xl font-bold text-white">Portfolio Dashboard</h1>
-          <p className="mt-3 text-sm text-gray-400">Signed in as {email ?? "admin"}. Edit content through simple forms.</p>
+          <p className="mt-3 text-sm text-gray-400">Signed in as {email ?? "admin"}. Everything visitors read on the site can be changed here.</p>
         </div>
-        <div className="flex gap-3 text-sm">
+        <div className="flex flex-wrap gap-3 text-sm">
+          <Link href="/" target="_blank" className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-4 py-2 hover:bg-white/10">
+            <FiExternalLink aria-hidden="true" />
+            Open the site
+          </Link>
           <Link href="/admin/security" className="rounded-lg border border-white/10 bg-white/5 px-4 py-2 hover:bg-white/10">Security</Link>
           <button
             type="button"
@@ -1739,35 +1444,48 @@ export const AdminDashboard = ({
       </header>
 
       <div className="mt-8 grid gap-6 lg:grid-cols-[16rem_1fr]">
-        <nav aria-label="CMS sections" className="flex h-fit flex-col gap-1 rounded-lg border border-white/10 bg-[#100b24]/80 p-3">
+        <button
+          type="button"
+          className={`${buttonClass} w-full lg:hidden`}
+          aria-expanded={menuOpen}
+          aria-controls="cms-menu"
+          onClick={() => setMenuOpen(!menuOpen)}
+        >
+          <FiMenu aria-hidden="true" />
+          Menu
+        </button>
+        <nav
+          id="cms-menu"
+          aria-label="CMS sections"
+          className={`${menuOpen ? "flex" : "hidden"} h-fit flex-col gap-1 rounded-lg border border-white/10 bg-[#100b24]/80 p-3 lg:flex`}
+        >
           {navButton("overview", "Overview")}
-          <p className="mt-3 px-4 pb-1 text-[0.65rem] font-semibold uppercase tracking-widest text-gray-500">
-            Builders
+          <p className="mt-3 px-4 pb-1 text-xs font-semibold text-gray-400">
+            On the site
           </p>
-          {navButton("page_builder", "Page Builder")}
+          {navButton("story_chapters", "Home story")}
+          {navButton("hero", "Home intro")}
+          {navButton("profile", "Personal info")}
           {navButton("project_builder", "Project Hub")}
-          <p className="mt-3 px-4 pb-1 text-[0.65rem] font-semibold uppercase tracking-widest text-gray-500">Tools</p>
-          {navButton("contact_messages", "Contact Messages", stats.unread)}
+          {everydayTables.map((table) => (
+            <span key={table} className="contents">
+              {navButton(table, sectionOf(table)?.label ?? table)}
+            </span>
+          ))}
+          {navButton("page_builder", "Page Builder")}
+          <p className="mt-3 px-4 pb-1 text-xs font-semibold text-gray-400">Tools</p>
+          {navButton("contact_messages", "Contact Messages", unread)}
           {navButton("uploads", "Media Library")}
           {navButton("settings", "Settings")}
           <details className="mt-3 rounded-lg border border-white/5 bg-black/10">
             <summary className="min-h-11 cursor-pointer px-4 py-3 text-sm font-medium text-gray-300">
               Advanced data tables
             </summary>
-            <div className="pb-2">
-              {navigationGroups.map((group) => (
-                <div key={group.label} className="mt-2 flex flex-col gap-1">
-                  <p className="px-4 pb-1 text-[0.65rem] font-semibold uppercase tracking-widest text-gray-500">
-                    {group.label}
-                  </p>
-                  {sections
-                    .filter((section) => group.tables.includes(section.table))
-                    .map((section) => (
-                      <span key={section.table} className="contents">
-                        {navButton(section.table, section.label)}
-                      </span>
-                    ))}
-                </div>
+            <div className="flex flex-col gap-1 pb-2">
+              {advancedTables.map((table) => (
+                <span key={table} className="contents">
+                  {navButton(table, sectionOf(table)?.label ?? table)}
+                </span>
               ))}
             </div>
           </details>
@@ -1777,52 +1495,39 @@ export const AdminDashboard = ({
           {view === "overview" && (
             <div>
               <h2 className="text-2xl font-bold text-white">Overview</h2>
-              <p className="mt-2 text-sm text-gray-400">
-                Start with a builder for normal page and project work. The raw
-                tables remain available only as an advanced fallback.
+              <p className="mt-2 text-sm leading-6 text-gray-400">
+                What is new? Save it here, and the site shows it a few seconds
+                later.
               </p>
-              <div className="mt-5 grid gap-3 sm:grid-cols-2">
-                <button
-                  type="button"
-                  onClick={() => selectView("page_builder")}
-                  className="min-h-11 rounded-lg border border-cyan-300/20 bg-cyan-300/10 p-4 text-left hover:bg-cyan-300/15"
-                >
-                  <span className="font-semibold text-white">Page Builder</span>
-                  <span className="mt-1 block text-sm text-gray-300">
-                    Settings, search/social preview, navigation, and ordered
-                    blocks.
-                  </span>
-                </button>
-                <button
-                  type="button"
-                                   onClick={() => selectView("project_builder")}
-                  className="min-h-11 rounded-lg border border-purple-300/20 bg-purple-300/10 p-4 text-left hover:bg-purple-300/15"
-                >
-                  <span className="font-semibold text-white">
-                    Project Hub
-                  </span>
-                  <span className="mt-1 block text-sm text-gray-300">
-                    Project overview, publication checks, evidence, and Workspace access.
-                  </span>
-                </button>
-              </div>
-              <div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                {[
-                  ["Profile", records.profile?.length ? "Ready" : "Needs content"],
-                  ["Hero", records.hero?.length ? "Ready" : "Needs content"],
-                  ["Skills", stats.skills],
-                  ["Projects", stats.projects],
-                  ["Experience", stats.experience],
-                  ["Certifications", stats.certifications],
-                  ["CV files", stats.resumes],
-                  ["Unread messages", stats.unread],
-                ].map(([label, value]) => (
-                  <div key={label} className="rounded-lg border border-white/10 bg-white/5 p-4">
-                    <p className="text-sm text-gray-400">{label}</p>
-                    <p className="mt-2 text-2xl font-semibold text-white">{value}</p>
-                  </div>
+              {offersDesignTexts ? <DesignTextsOffer /> : null}
+              <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                {tasks.map(({ title, text, start }) => (
+                  <button
+                    key={title}
+                    type="button"
+                    onClick={start}
+                    className="rounded-lg border border-cyan-300/20 bg-cyan-300/10 p-4 text-left hover:bg-cyan-300/15"
+                  >
+                    <span className="font-semibold text-white">{title}</span>
+                    <span className="mt-1 block text-sm leading-6 text-gray-300">
+                      {text}
+                    </span>
+                  </button>
                 ))}
               </div>
+              <dl className="mt-8 grid grid-cols-2 gap-3 xl:grid-cols-4">
+                {[
+                  ["Projects online", online("projects")],
+                  ["Jobs online", online("experience")],
+                  ["Certificates online", online("certifications")],
+                  ["Unread messages", unread],
+                ].map(([label, value]) => (
+                  <div key={label} className="rounded-lg border border-white/10 bg-white/5 p-4">
+                    <dt className="text-sm text-gray-400">{label}</dt>
+                    <dd className="mt-2 text-2xl font-semibold text-white">{value}</dd>
+                  </div>
+                ))}
+              </dl>
             </div>
           )}
 
@@ -1830,17 +1535,15 @@ export const AdminDashboard = ({
             <PageBuilder
               records={records}
               status={contentStatus}
-              onEdit={editBuilderRecord}
-              onAdd={addBuilderRecord}
+              onEdit={editRecord}
+              onAdd={addRecord}
               onDuplicate={(table, id) =>
                 void duplicateBuilderRecord(table, id)
               }
               onMove={(table, id, direction) =>
                 void moveBuilderRecord(table, id, direction)
               }
-              onHide={(table, id) =>
-                void hideBuilderRecord(table, id)
-              }
+              onToggle={toggleBuilderRecord}
               onArchive={archiveBuilderRecord}
             />
           )}
@@ -1849,22 +1552,50 @@ export const AdminDashboard = ({
             <ProjectBuilder
               records={records}
               status={contentStatus}
-              onEdit={editBuilderRecord}
-              onAdd={addBuilderRecord}
-              onDuplicate={(table, id) =>
-                void duplicateBuilderRecord(table, id)
-              }
-              onMove={(table, id, direction) =>
-                void moveBuilderRecord(table, id, direction)
-              }
-              onHide={(table, id) =>
-                void hideBuilderRecord(table, id)
-              }
-              onArchive={archiveBuilderRecord}
+              onAdd={addRecord}
+              onReorder={(ids) => void reorder("projects", ids)}
             />
           )}
 
-          {active && (
+          {view === "story_chapters" && editing === null && (
+            <>
+              <StoryEditor
+                rows={records.story_chapters ?? []}
+                intro={records.hero?.[0]}
+                role={String(records.profile?.[0]?.headline ?? "")}
+                notesOf={(row) => recordIssues("story_chapters", row, records)}
+                onStart={() =>
+                  void changeList(
+                    "story_chapters",
+                    { action: "start_story" },
+                    "The story is here now. The site looks the same until you change a chapter.",
+                  )
+                }
+                onAdd={() => addRecord("story_chapters")}
+                onEditIntro={() => {
+                  const intro = records.hero?.[0];
+                  if (intro) editRecord("hero", String(intro.id ?? ""));
+                  else addRecord("hero");
+                }}
+                onMove={(row, step) =>
+                  moveRow(
+                    "story_chapters",
+                    inFlightOrder(records.story_chapters ?? []),
+                    row,
+                    step,
+                  )
+                }
+                onToggle={(row) => void toggleRow("story_chapters", row)}
+                onEdit={(row) =>
+                  editRecord("story_chapters", String(row.id ?? ""))
+                }
+                onRemove={(row) => removeRow("story_chapters", row)}
+              />
+              {status}
+            </>
+          )}
+
+          {active && !(view === "story_chapters" && editing === null) && (
             <div>
                                           {(
                 active.table ===
@@ -2067,65 +1798,43 @@ export const AdminDashboard = ({
               <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                 <div>
                   <h2 className="text-2xl font-bold text-white">{active.label}</h2>
-                  <p className="mt-2 text-sm text-gray-400">{active.description}</p>
+                  <p className="mt-2 max-w-2xl text-sm leading-6 text-gray-400">{active.description}</p>
                 </div>
-                <div className="flex flex-wrap gap-2">
-                  {[
-                    "pages",
-                    "page_sections",
-                    "page_section_items",
-                  ].includes(active.table) && (
+                <div className="flex shrink-0 flex-wrap gap-2">
+                  {pageTables.includes(active.table) && (
                     <button
                       type="button"
                       onClick={() => selectView("page_builder")}
-                      className="min-h-11 rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-sm hover:bg-white/10"
+                      className={buttonClass}
                     >
                       Back to Page Builder
                     </button>
                   )}
-                  {[
-                    "projects",
-                    "project_sections",
-                    "project_section_items",
-                    "project_media",
-                  ].includes(active.table) && (
+                  {projectTables.includes(active.table) && (
                     <button
                       type="button"
                       onClick={() => selectView("project_builder")}
-                      className="min-h-11 rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-sm hover:bg-white/10"
+                      className={buttonClass}
                     >
                       Back to Project Hub
                     </button>
                   )}
-                                   {editing === null &&
-                    (
-                      !active.singleton ||
-                      !(
-                        records[
-                          active.table
-                        ]?.length
-                      )
-                    ) && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        beginAdd(
-                          active,
-                        )
-                      }
-                      disabled={
-                        active.table ===
-                          "project_section_items" &&
-                        !activeSelectedProjectSectionItemId
-                      }
-                      className="button-primary inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40"
-                    >
-                      <FiPlus
-                        aria-hidden="true"
-                      />
-                      Add
-                    </button>
-                  )}
+                  {active.path && <SiteLink path={active.path} />}
+                  {editing === null &&
+                    !(active.singleton && records[active.table]?.length) && (
+                      <button
+                        type="button"
+                        onClick={() => beginAdd(active)}
+                        disabled={
+                          active.table === "project_section_items" &&
+                          !activeSelectedProjectSectionItemId
+                        }
+                        className={mainButtonClass}
+                      >
+                        <FiPlus aria-hidden="true" />
+                        Add{active.entry ? ` a ${active.entry}` : ""}
+                      </button>
+                    )}
                 </div>
               </div>
 
@@ -2146,34 +1855,19 @@ export const AdminDashboard = ({
                             {group}
                           </legend>
                         )}
-                        {fields.map((field) => (
-                          <CmsFieldInput
-                            key={field.key}
-                            field={field}
-                            value={draft[field.key]}
-                            request={request}
-                            onChange={(value) =>
-                              setDraft((current) => ({
-                                ...current,
-                                [field.key]: value,
-                                ...(field.key === "section_type"
-                                  ? {
-                                      layout_variant:
-                                        variantsForBlock(
-                                          active.table === "project_sections"
-                                            ? value === "media_gallery"
-                                              ? "media_gallery"
-                                              : "rich_text"
-                                            : normalizeCmsBlockType(value),
-                                        )[0],
-                                    }
-                                  : {}),
-                              }))
-                            }
-                          />
-                        ))}
+                        {fields.map(fieldInput)}
                       </fieldset>
                     ))}
+                    {unusedFields.length > 0 && (
+                      <details className="rounded-lg border border-white/10 p-4 md:col-span-2">
+                        <summary className="cursor-pointer text-sm font-medium text-gray-300">
+                          Not shown in the present design
+                        </summary>
+                        <div className="mt-4 grid gap-4 md:grid-cols-2">
+                          {unusedFields.map(fieldInput)}
+                        </div>
+                      </details>
+                    )}
                   </div>
                   {activeBlockDefinition && (
                     <aside className="mt-5 rounded-lg border border-cyan-300/15 bg-cyan-300/5 p-4">
@@ -2183,207 +1877,94 @@ export const AdminDashboard = ({
                       <p className="mt-2 text-sm leading-6 text-gray-300">
                         {activeBlockDefinition.definition.description}
                       </p>
-                      <p className="mt-2 text-xs leading-5 text-gray-500">
+                      <p className="mt-2 text-xs leading-5 text-gray-400">
                         Example: {activeBlockDefinition.definition.example}
                       </p>
                     </aside>
                   )}
-                  {projectChecklist && (
-                    <section
-                      aria-labelledby="project-publishing-checklist"
-                      className={`mt-6 rounded-lg border p-4 ${
-                        projectChecklist.publishable
-                          ? "border-emerald-300/20 bg-emerald-500/10"
-                          : "border-amber-300/20 bg-amber-500/10"
-                      }`}
-                    >
-                      <h3
-                        id="project-publishing-checklist"
-                        className="font-semibold text-white"
-                      >
-                        Publication checklist
-                      </h3>
-                      <p className="mt-1 text-sm text-gray-300">
-                        {projectChecklist.publishable
-                          ? "Required public content is complete."
-                          : "Resolve these blockers before publishing."}
-                      </p>
-                      {projectChecklist.blockingIssues.length > 0 && (
-                        <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-amber-100">
-                          {projectChecklist.blockingIssues.map((issue) => (
-                            <li key={issue}>{issue}</li>
-                          ))}
-                        </ul>
-                      )}
-                      {projectChecklist.warnings.length > 0 && (
-                        <div className="mt-3">
-                          <p className="text-xs font-semibold uppercase tracking-wide text-gray-300">
-                            Recommended
-                          </p>
-                          <ul className="mt-1 list-disc space-y-1 pl-5 text-sm text-gray-300">
-                            {projectChecklist.warnings.map((warning) => (
-                              <li key={warning}>{warning}</li>
-                            ))}
-                          </ul>
-                        </div>
-                      )}
-                    </section>
+                  {active.table === "projects" && (
+                    <p className="mt-5 max-w-2xl rounded-lg border border-cyan-300/15 bg-cyan-300/5 p-4 text-sm leading-6 text-gray-200">
+                      This saves a draft that nobody can see yet, and opens its
+                      workspace. Add its texts and pictures there, then put it
+                      online under Publishing.
+                    </p>
                   )}
                   <div className="mt-6 flex flex-wrap items-center gap-3">
-                    <button type="submit" className="button-primary inline-flex items-center gap-2 rounded-lg px-5 py-3 font-semibold text-white">
-                      <FiSave aria-hidden="true" />Save
+                    <button type="submit" className={mainButtonClass}>
+                      <FiSave aria-hidden="true" />
+                      Save
                     </button>
-                    <button type="button" onClick={cancelEdit} className="rounded-lg border border-white/10 bg-white/5 px-5 py-3 text-sm hover:bg-white/10">Cancel</button>
-                    <p className="text-sm text-cyan-100" aria-live="polite">{contentStatus}</p>
+                    <button type="button" onClick={cancelEdit} className={buttonClass}>
+                      Cancel
+                    </button>
+                    {status}
                   </div>
                   {editing >= 0 && typeof draft.id === "string" && (
                     <RevisionHistory
                       table={active.table}
                       recordId={draft.id}
                       request={request}
+                      onUse={(values) => {
+                        setDraft((current) => ({
+                          ...current,
+                          ...values,
+                          id: current.id,
+                          updated_at: current.updated_at,
+                        }));
+                        setContentStatus(
+                          "The earlier version is in the form. Save it to use it.",
+                        );
+                      }}
                     />
                   )}
                 </form>
               ) : (
                 <div className="mt-6 grid gap-3">
-                                                  {activeListRows.map(
-                    (
-                      row,
-                      visibleIndex,
-                    ) => {
-                      const sourceRows =
-                        active.table ===
-                        "project_sections"
-                          ? records
-                              .project_sections ??
-                            []
-                          : active.table ===
-                              "project_section_items"
-                            ? records
-                                .project_section_items ??
-                              []
-                            : null;
-
-                      const index =
-                        sourceRows
-                          ? sourceRows.findIndex(
-                              (
-                                candidate,
-                              ) =>
-                                String(
-                                  candidate.id ??
-                                    "",
-                                ) ===
-                                String(
-                                  row.id ??
-                                    "",
-                                ),
+                  {status}
+                  <ContentList
+                    rows={activeListRows}
+                    empty={
+                      active.table === "project_section_items" &&
+                      !activeSelectedProjectSectionItemId
+                        ? "Select a project with at least one active section."
+                        : "There is nothing here yet."
+                    }
+                    removes={
+                      archivableTables.has(active.table) ? "Archive" : "Delete"
+                    }
+                    notesOf={(row) => recordIssues(active.table, row, records)}
+                    workspaceOf={
+                      active.table === "projects"
+                        ? (row) => `/admin/projects/${String(row.id ?? "")}`
+                        : undefined
+                    }
+                    onMove={
+                      isOrderedCmsTable(active.table) &&
+                      siblingsOf(active.table)
+                        ? (row, step) =>
+                            moveRow(
+                              active.table as OrderedCmsTable,
+                              activeListRows,
+                              row,
+                              step,
                             )
-                          : visibleIndex;
-
-                    const completeness = active.table === "projects"
-                      ? getProjectCompleteness(
-                        row,
-                        projectSectionsFor(row, records),
-                      )
-                      : null;
-                    const issues = recordIssues(active.table, row, records);
-                    const archiveAction = archivableTables.has(active.table);
-
-                    return (
-                      <article key={String(row.id ?? `${active.table}-${index}`)} className="flex flex-col gap-4 rounded-lg border border-white/10 bg-white/5 p-4 sm:flex-row sm:items-start sm:justify-between">
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <h3 className="truncate font-semibold text-white">{inputCardTitle(row, index)}</h3>
-                            {completeness && (
-                              <span
-                                className={`rounded-full px-2 py-0.5 text-xs ${
-                                  completeness.publishable
-                                    ? "bg-emerald-500/15 text-emerald-100"
-                                    : "bg-amber-500/15 text-amber-100"
-                                }`}
-                              >
-                                {completeness.publishable
-                                  ? completeness.warnings.length > 0
-                                    ? `${completeness.warnings.length} recommendations`
-                                    : "Ready to publish"
-                                  : `${completeness.blockingIssues.length} blockers`}
-                              </span>
-                            )}
-                            {issues.map((issue) => (
-                              <span
-                                key={issue}
-                                className="rounded-full bg-amber-500/15 px-2 py-0.5 text-xs text-amber-100"
-                              >
-                                {issue}
-                              </span>
-                            ))}
-                          </div>
-                          <p className="mt-1 line-clamp-2 text-sm text-gray-400">{String(row.headline ?? row.summary ?? row.role ?? row.issuer ?? row.degree ?? row.url ?? row.body ?? "")}</p>
-                        </div>
-                                                <div className="flex shrink-0 gap-2">
-                          {active.table === "projects" &&
-                          typeof row.id === "string" ? (
-                            <Link
-                              href={`/admin/projects/${row.id}`}
-                              className="inline-flex min-h-11 items-center justify-center rounded-lg border border-cyan-300/20 bg-cyan-300/10 px-3 py-2 text-sm font-medium text-cyan-100 hover:bg-cyan-300/15"
-                            >
-                              Workspace
-                            </Link>
-                          ) : (
-                            <>
-                              <button
-                                type="button"
-                                aria-label={`Edit ${inputCardTitle(row, index)}`}
-                                onClick={() =>
-                                  beginEdit(
-                                    active,
-                                    index,
-                                  )
-                                }
-                                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-white/10 bg-white/5 p-2.5 hover:bg-white/10"
-                              >
-                                <FiEdit2
-                                  aria-hidden="true"
-                                />
-                              </button>
-
-                              <button
-                                type="button"
-                                aria-label={`${archiveAction ? "Archive" : "Delete"} ${inputCardTitle(row, index)}`}
-                                onClick={() =>
-                                  void remove(
-                                    active,
-                                    index,
-                                  )
-                                }
-                                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-red-300/20 bg-red-500/10 p-2.5 text-red-100 hover:bg-red-500/20"
-                              >
-                                <FiTrash2
-                                  aria-hidden="true"
-                                />
-                              </button>
-                            </>
-                          )}
-                        </div>
-                      </article>
-                    );
-                  })}
-                                                     {activeListRows.length ===
-                    0 && (
-                    <p className="py-8 text-center text-sm text-gray-400">
-                      {active.table ===
-                      "project_sections"
-                        ? "No active sections for this project yet."
-                        : active.table ===
-                            "project_section_items"
-                          ? activeSelectedProjectSectionItemId
-                            ? "No items for this section yet."
-                            : "Select a project with at least one active section."
-                          : "No entries yet."}
-                    </p>
-                  )}
-                  <p className="text-sm text-cyan-100" aria-live="polite">{contentStatus}</p>
+                        : undefined
+                    }
+                    onToggle={
+                      // The site needs these. Pages are hidden in their settings.
+                      active.singleton || active.table === "pages"
+                        ? undefined
+                        : (row) => void toggleRow(active.table, row)
+                    }
+                    onEdit={(row) =>
+                      editRecord(active.table, String(row.id ?? ""))
+                    }
+                    onRemove={
+                      active.singleton || active.table === "pages"
+                        ? undefined
+                        : (row) => removeRow(active.table, row)
+                    }
+                  />
                 </div>
               )}
             </div>

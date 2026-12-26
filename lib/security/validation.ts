@@ -6,7 +6,11 @@ import {
   cmsLayoutVariants,
   variantsForBlock,
 } from "@/lib/cms-block-registry";
+import { chapterLimits } from "@/data/story";
+import { orderedLists, type OrderedCmsTable } from "@/lib/cms-columns";
+import { sceneIds } from "@/lib/scenes";
 import { isSafeInternalPath } from "@/lib/security/redirects";
+import { fieldName } from "@/lib/text";
 
 export const emailSchema = z.string().trim().email().max(254);
 
@@ -183,10 +187,12 @@ const emptyStringForNull = (value: unknown) =>
 const emptyListForNull = (value: unknown) =>
   value === null || value === undefined ? [] : value;
 
+const tooLong = (max: number) => `It can have ${max} characters at most.`;
+
 const optionalText = (max = 5000) =>
   z.preprocess(
     emptyStringForNull,
-    z.string().trim().max(max),
+    z.string().trim().max(max, tooLong(max)),
   );
 const optionalSkillIconKey = z.preprocess(
   emptyStringForNull,
@@ -212,12 +218,20 @@ const optionalHexColor = z.preprocess(
     ),
 );
 
+const smallLetters = "Use small letters, numbers and hyphens only.";
+
 const requiredText = (max = 500) =>
-  z.string().trim().min(1).max(max);
+  z
+    .string("It must not be empty.")
+    .trim()
+    .min(1, "It must not be empty.")
+    .max(max, tooLong(max));
 
 const stringList = z.preprocess(
   emptyListForNull,
-  z.array(z.string().trim().min(1).max(300)).max(100),
+  z
+    .array(z.string().trim().min(1).max(300, "A line can have 300 characters at most."))
+    .max(100, "A list can have 100 lines at most."),
 );
 
 const sortOrder = z
@@ -281,10 +295,16 @@ const siteLink = z.preprocess(
     }, "Enter a valid HTTPS URL, email link, or site path."),
 );
 
+/** Empty means: the world the site chooses by itself. */
+export const optionalScene = z.preprocess(
+  emptyStringForNull,
+  z.union([z.enum(sceneIds), z.literal("")]),
+);
+
 const base = { id };
 
 export const editableCmsTables = [
-  "profile", "hero", "about", "skills", "projects", "project_sections", "experience",
+  "profile", "hero", "story_chapters", "about", "skills", "projects", "project_sections", "experience",
   "education", "certifications", "resumes", "social_links", "pages", "page_sections",
   "page_section_items", "project_section_items", "project_media", "volunteering",
 ] as const;
@@ -296,10 +316,16 @@ export const isEditableCmsTable = (value: string): value is EditableCmsTable =>
 
 const cmsRowSchemas: Record<EditableCmsTable, z.ZodType<Record<string, unknown>>> = {
   profile: z.object({ ...base, full_name: requiredText(), initials: optionalText(20), headline: optionalText(), secondary_line: optionalText(), tagline: optionalText(), location: optionalText(), email: z.union([emailSchema, z.literal("")]).optional().default(""), linkedin_url: externalLink, linkedin_label: optionalText(), github_url: externalLink, github_label: optionalText(), avatar_url: assetLink, availability: optionalText(), short_bio: optionalText(), about_text: optionalText(10000), about_focus: stringList, published }),
-  hero: z.object({ ...base, eyebrow: optionalText(), title: optionalText(), subtitle: optionalText(), tagline: optionalText(), dynamic_titles: stringList, primary_cta_label: optionalText(), primary_cta_href: siteLink, secondary_cta_label: optionalText(), secondary_cta_href: siteLink, published }),
+  hero: z.object({ ...base, eyebrow: optionalText(), title: optionalText(), subtitle: optionalText(), tagline: optionalText(), dynamic_titles: stringList, primary_cta_label: optionalText(), primary_cta_href: siteLink, secondary_cta_label: optionalText(), secondary_cta_href: siteLink, opening_line: optionalText(chapterLimits.opening), opening_button: optionalText(chapterLimits.button), published }),
+  // The texts stand beside a world on every screen, so they have to stay short.
+  story_chapters: z.object({ ...base, scene: z.enum(sceneIds), place: requiredText(chapterLimits.place), title: requiredText(chapterLimits.title), body: requiredText(chapterLimits.body), link_label: optionalText(chapterLimits.link), link_url: siteLink, sort_order: sortOrder, published }).superRefine((value, context) => {
+    if (Boolean(value.link_label) !== Boolean(value.link_url)) {
+      context.addIssue({ code: "custom", path: [value.link_label ? "link_url" : "link_label"], message: "A link needs both a text and a destination." });
+    }
+  }),
   about: z.object({ ...base, title: optionalText(), body: optionalText(10000), highlights: stringList, avatar_url: assetLink, published }),
   skills: z.object({ ...base, name: requiredText(), category: requiredText(), icon_key: optionalSkillIconKey, icon_color: optionalHexColor, description: optionalText(2000), sort_order: sortOrder, published }),
-  projects: z.object({ ...base, slug: requiredText(200).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "Use a lowercase URL slug."), title: requiredText(), type: optionalText(), summary: optionalText(5000), description: optionalText(20000), cover_image_url: assetLink, card_image_url: assetLink, open_graph_image: assetLink, tags: stringList, tools: stringList, github_url: nullableExternalLink, linkedin_url: nullableExternalLink, demo_url: nullableExternalLink, case_study_url: nullableExternalLink, seo_title: optionalText(), seo_description: optionalText(5000), project_group: optionalText(), organisation: optionalText(), status: z.enum(["draft","preparation","published","archived"]).default("draft"), home_featured_order: z.number().int().nullable().optional(), projects_page_order: sortOrder, featured: z.boolean().optional().default(false), published, sort_order: sortOrder }),
+  projects: z.object({ ...base, slug: requiredText(200).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, smallLetters), title: requiredText(), type: optionalText(), role: optionalText(), scene: optionalScene, summary: optionalText(5000), description: optionalText(20000), cover_image_url: assetLink, card_image_url: assetLink, open_graph_image: assetLink, tags: stringList, tools: stringList, github_url: nullableExternalLink, linkedin_url: nullableExternalLink, demo_url: nullableExternalLink, case_study_url: nullableExternalLink, seo_title: optionalText(), seo_description: optionalText(5000), project_group: optionalText(), organisation: optionalText(), status: z.enum(["draft","preparation","published","archived"]).default("draft"), home_featured_order: z.number().int().nullable().optional(), projects_page_order: sortOrder, featured: z.boolean().optional().default(false), published, sort_order: sortOrder }),
   project_sections: z.object({ ...base, project_id: z.string().uuid(), section_type: z.enum(["rich_text", "media_gallery"]), layout_variant: z.enum(cmsLayoutVariants).optional().default("default"), title: requiredText(), body: optionalText(20000), bullets: stringList, sort_order: sortOrder, is_visible: z.boolean().optional().default(true), is_archived: z.boolean().optional().default(false) }).superRefine((value, context) => {
     if (!variantsForBlock(value.section_type).includes(value.layout_variant)) {
       context.addIssue({
@@ -310,7 +336,7 @@ const cmsRowSchemas: Record<EditableCmsTable, z.ZodType<Record<string, unknown>>
     }
   }),
   experience: z.object({ ...base, company: requiredText(), role: requiredText(), location: optionalText(), start_date: optionalText(), end_date: optionalText(), date_label: optionalText(), logo_url: assetLink, logo_alt: optionalText(), points: stringList, tools: stringList, sort_order: sortOrder, published }),
-  education: z.object({ ...base, institution: requiredText(), degree: requiredText(), start_date: optionalText(), end_date: optionalText(), status: optionalText(), location: optionalText(), sort_order: sortOrder, published }),
+  education: z.object({ ...base, institution: requiredText(), degree: requiredText(), start_date: optionalText(), end_date: optionalText(), status: optionalText(), description: optionalText(2000), location: optionalText(), sort_order: sortOrder, published }),
   certifications: z.object({ ...base, name: requiredText(), issuer: optionalText(), date: optionalText(), credential_url: externalLink, credential_id: optionalText(), image_url: assetLink, description: optionalText(5000), tags: stringList, sort_order: sortOrder, published }),
   resumes: z.object({ ...base, label: requiredText(), variant: requiredText(), pdf_url: assetLink, docx_url: assetLink, sort_order: sortOrder, published }),
 social_links: z.object({
@@ -335,8 +361,8 @@ social_links: z.object({
   include_in_same_as: z.boolean().optional().default(false),
   sort_order: sortOrder,
   published,
-}),  pages: z.object({ ...base, page_key: requiredText(100).regex(/^[a-z0-9-]+$/), title: requiredText(), slug: requiredText(300), seo_title: optionalText(), seo_description: optionalText(5000), open_graph_title: optionalText(), open_graph_description: optionalText(5000), open_graph_image: assetLink, navigation_label: optionalText(100), navigation_order: sortOrder, show_in_navigation: z.boolean().optional().default(false), show_in_footer: z.boolean().optional().default(false), is_published: z.boolean().optional().default(true) }),
-  page_sections: z.object({ ...base, page_id: z.string().uuid(), section_key: requiredText(100).regex(/^[a-z0-9-]+$/), section_type: z.enum(cmsBlockTypes), title: optionalText(), subtitle: optionalText(), description: optionalText(20000), cta_label: optionalText(), cta_href: siteLink, secondary_cta_label: optionalText(), secondary_cta_href: siteLink, display_order: sortOrder, is_visible: z.boolean().optional().default(true), is_archived: z.boolean().optional().default(false), layout_variant: z.enum(cmsLayoutVariants).optional().default("default") }).superRefine((value, context) => {
+}),  pages: z.object({ ...base, page_key: requiredText(100).regex(/^[a-z0-9-]+$/, smallLetters), title: requiredText(), slug: requiredText(300), scene: optionalScene, seo_title: optionalText(), seo_description: optionalText(5000), open_graph_title: optionalText(), open_graph_description: optionalText(5000), open_graph_image: assetLink, navigation_label: optionalText(100), navigation_order: sortOrder, show_in_navigation: z.boolean().optional().default(false), show_in_footer: z.boolean().optional().default(false), is_published: z.boolean().optional().default(true) }),
+  page_sections: z.object({ ...base, page_id: z.string().uuid(), section_key: requiredText(100).regex(/^[a-z0-9-]+$/, smallLetters), section_type: z.enum(cmsBlockTypes), title: optionalText(), subtitle: optionalText(), description: optionalText(20000), cta_label: optionalText(), cta_href: siteLink, secondary_cta_label: optionalText(), secondary_cta_href: siteLink, display_order: sortOrder, is_visible: z.boolean().optional().default(true), is_archived: z.boolean().optional().default(false), layout_variant: z.enum(cmsLayoutVariants).optional().default("default") }).superRefine((value, context) => {
     if (!variantsForBlock(value.section_type).includes(value.layout_variant)) {
       context.addIssue({
         code: "custom",
@@ -348,7 +374,34 @@ social_links: z.object({
   page_section_items: z.object({ ...base, page_section_id: z.string().uuid(), title: optionalText(), subtitle: optionalText(), description: optionalText(10000), link_label: optionalText(), link_url: siteLink, media_url: assetLink, media_alt: optionalText(), display_order: sortOrder, is_visible: z.boolean().optional().default(true) }),
   project_section_items: z.object({ ...base, project_section_id: z.string().uuid(), label: optionalText(), value: optionalText(), description: optionalText(10000), display_order: sortOrder, is_visible: z.boolean().optional().default(true) }),
   project_media: z.object({ ...base, project_id: z.string().uuid(), media_url: assetLink.refine(Boolean, "Media is required."), alt_text: requiredText(), caption: optionalText(2000), media_type: z.enum(["image","video","document"]).default("image"), display_order: sortOrder, is_visible: z.boolean().optional().default(true) }),
-  volunteering: z.object({ ...base, stable_key: requiredText(100).regex(/^[a-z0-9-]+$/), role: requiredText(), organisation: requiredText(), start_date: optionalText(), end_date: optionalText(), date_label: optionalText(), domain: optionalText(), summary: optionalText(5000), description_items: stringList, focus_areas: stringList, logo_url: assetLink, logo_alt: optionalText(), certification_id: z.preprocess((value) => value === "" ? null : value, z.string().uuid().nullable().optional()), sort_order: sortOrder, published, archived: z.boolean().optional().default(false) }),
+  volunteering: z.object({ ...base, stable_key: requiredText(100).regex(/^[a-z0-9-]+$/, smallLetters), role: requiredText(), organisation: requiredText(), start_date: optionalText(), end_date: optionalText(), date_label: optionalText(), domain: optionalText(), summary: optionalText(5000), description_items: stringList, focus_areas: stringList, logo_url: assetLink, logo_alt: optionalText(), certification_id: z.preprocess((value) => value === "" ? null : value, z.string().uuid().nullable().optional()), sort_order: sortOrder, published, archived: z.boolean().optional().default(false) }),
 };
 
 export const validateCmsRow = (table: EditableCmsTable, value: unknown) => cmsRowSchemas[table].safeParse(value);
+
+/** What is wrong with a form, with the name of the field: "Link url: ...". */
+export const fieldIssue = ({ issues: [issue] }: z.ZodError) => {
+  if (!issue) return "Some fields are not right.";
+  const field = issue.path.findLast((part) => typeof part === "string");
+  return field ? `${fieldName(field)}: ${issue.message}` : issue.message;
+};
+
+export const listMutationSchema = z.discriminatedUnion("action", [
+  z.object({
+    action: z.literal("reorder"),
+    table: z.enum(Object.keys(orderedLists) as OrderedCmsTable[]),
+    /** Every entry of the list, in the wanted order. */
+    ids: z.array(z.string().uuid()).min(2).max(200),
+  }).strict(),
+  /** Copies the built-in story into the CMS, where it can be changed. */
+  z.object({ action: z.literal("start_story") }).strict(),
+]);
+
+/** Takes over the short texts of the design, or keeps the present ones. */
+export const designTextsSchema = z
+  .object({
+    action: z.literal("design_texts"),
+    decision: z.enum(["use", "keep"]),
+  })
+  .strict();
+

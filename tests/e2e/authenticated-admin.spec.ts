@@ -4,22 +4,17 @@ import { getFirestore } from "firebase-admin/firestore";
 import { expect, test } from "@playwright/test";
 import type { APIRequestContext } from "@playwright/test";
 
-const productionProjectRef = process.env.PRODUCTION_FIREBASE_PROJECT_ID ?? "portfolio-cb36f";
-const baseURL = process.env.PLAYWRIGHT_BASE_URL ?? "";
-const storageState = process.env.E2E_ADMIN_STORAGE_STATE ?? "";
-const firebaseProjectId = process.env.E2E_FIREBASE_PROJECT_ID ?? "";
-const isolated = Boolean(baseURL && storageState && firebaseProjectId)
-  && firebaseProjectId !== productionProjectRef
-  && process.env.ALLOW_E2E_DATABASE_MUTATIONS === "true";
+import {
+  baseURL,
+  firebaseProjectId,
+  isIsolated,
+  ownerState,
+  whyNot,
+} from "./isolated-admin";
 
 test.describe("authenticated CMS lifecycle in an isolated project", () => {
-  test.skip(
-    !isolated,
-    "Requires an AAL2 admin storage state and an explicitly mutation-enabled non-production Firebase project.",
-  );
-  test.use({
-    storageState: storageState || { cookies: [], origins: [] },
-  });
+  test.skip(!isIsolated, whyNot);
+  test.use({ storageState: ownerState || { cookies: [], origins: [] } });
 
   const mutationHeaders = async (
     request: APIRequestContext,

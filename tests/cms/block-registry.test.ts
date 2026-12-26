@@ -20,6 +20,7 @@ describe("controlled CMS block registry", () => {
       "featured_projects",
       "projects_grid",
       "experience_list",
+      "education_list",
       "skills",
       "certifications_grid",
       "volunteering",

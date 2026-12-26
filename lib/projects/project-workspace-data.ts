@@ -16,6 +16,7 @@ export const projectWorkspaceProjectSelect = `
   slug,
   title,
   type,
+  scene,
   summary,
   description,
   cover_image_url,
@@ -125,15 +126,8 @@ export type ProjectWorkspaceData =
     sections:
       ProjectWorkspaceSection[];
 
-    sectionDefinitions:
-      ProjectWorkspaceSectionDefinition[];
-
     media:
       ProjectWorkspaceMedia[];
-
-    sectionCount: number;
-
-    mediaCount: number;
   };
 
 export async function getProjectWorkspaceProject(
@@ -427,27 +421,5 @@ export async function getProjectWorkspaceData(
       }),
     );
 
-  return {
-    ...projectData,
-
-    sections,
-
-    sectionDefinitions:
-      definitions,
-
-        media:
-      mediaResult.data ??
-      [],
-
-    sectionCount:
-      sections.filter(
-        (section) =>
-          !section.is_archived,
-      ).length,
-
-    mediaCount:
-      mediaResult.data
-        ?.length ??
-      0,
-  };
+  return { ...projectData, sections, media: mediaResult.data ?? [] };
 }

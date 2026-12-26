@@ -6,13 +6,13 @@
 [![Firebase](https://img.shields.io/badge/Firebase-CMS%20%26%20Auth-FFCA28?style=for-the-badge&logo=firebase&logoColor=black)](https://firebase.google.com/)
 [![Vercel](https://img.shields.io/badge/Deployed%20on-Vercel-000000?style=for-the-badge&logo=vercel)](https://vercel.com/)
 
-A production-grade 3D professional portfolio and content-management platform for **Ahmed Aziz Mhiri**, focused on **Marketing & Commercial Analytics, Business Intelligence, Digital Transformation and Automation**, with **Big Data & Applied AI** as complementary technical depth.
+The portfolio of **Ahmed Aziz Mhiri**, Digital Transformation Project Manager in travel and tourism, and the content-management platform behind it. The home page is a 3D flight that tells his story.
 
-> **Turning business data into decisions, growth and digital solutions.**
+> **I love tourism. I build the digital side of it.**
 
-**Migration status:** The source code now uses Firebase, and 1,258 Firestore documents plus the existing admin identity have been imported and verified in `portfolio-cb36f`. Existing repository images replace unavailable source uploads without a paid Storage plan. Older CVs were reviewed and remain unpublished pending updates. The website has not been redeployed; production needs Firebase server credentials. See [the Firebase migration runbook](docs/FIREBASE_MIGRATION.md) for setup, verification, and cutover steps.
+Content lives in Firestore. [The Firebase runbook](docs/FIREBASE_MIGRATION.md) explains setup, verification and recovery.
 
-The platform combines a recruiter-oriented public portfolio with a Firebase-backed CMS, secure administration, structured project case studies, analytics, technical SEO, AI-readable discovery and a performance-conscious 3D experience.
+The platform combines a recruiter-oriented public portfolio with a Firebase-backed CMS, secure administration, structured project case studies, analytics, technical SEO, AI-readable discovery and a 3D experience that every page shares.
 
 ---
 
@@ -26,55 +26,23 @@ The platform combines a recruiter-oriented public portfolio with a Firebase-back
 
 ---
 
-## Professional positioning
+## What it shows
 
-The portfolio presents a **business-oriented analytics and digital-transformation profile**, rather than positioning its owner as a pure software engineer, data scientist or machine-learning engineer.
+Digital transformation for hotels and travel agencies: project management, process
+automation, booking platforms, websites and analytics.
 
-Core areas include:
+| Project | In one line |
+| --- | --- |
+| Sunshine RPA | A robot checks hotel invoices and bookings against contract rules |
+| Just Sunshine | The relaunch of a UK travel agency, led from Tunisia |
+| El Mouradi Media Center | The photos and videos of a 16-hotel group in one place |
+| TuniCulture | A booking platform for excursions in Tunisia |
+| Chic-Chac | A website with online booking for a barbershop in France |
+| SkillHub | An e-learning prototype for VERMEG, with a chatbot that answers from documents |
+| University chatbot | Answers students' questions about university services, built at a hackathon |
+| Library management | A web application for a library's catalogue and loans, built during an internship |
 
-- Marketing & Commercial Analytics
-- Business Intelligence and KPI reporting
-- Digital Transformation
-- Revenue, sales and operational analytics
-- CRM & Marketing Automation
-- Process Automation and auditability
-- Customer and operational insights
-- Big Data Analytics
-- Applied AI for business use cases
-- Digital growth and customer journeys
-- Hospitality and tourism business systems
-
-Technology is presented as an enabler of business outcomes rather than as the primary professional identity.
-
----
-
-## Selected case studies
-
-The portfolio contains published, evidence-led case studies across professional, freelance and academic work.
-
-### RPA for Invoice Control & Booking Reconciliation
-
-UiPath-based workflow for tourism invoice control, booking reconciliation, commercial-rule validation, structured reporting, exception management and human review.
-
-Public material is sanitised and excludes production workflow files, confidential commercial values and operational data.
-
-### Digital Transformation for a Men's Barbershop
-
-Client-oriented digital transformation covering website development, online booking, local digital presence, customer communication, digital marketing and customer-journey improvement.
-
-### AI-Ready E-Learning Platform
-
-Academic/internship contribution to a multilingual learning platform using Angular, Spring Boot, REST APIs, microservices, Ollama, local LLM integration and RAG over document-based knowledge sources.
-
-### Library Management Application
-
-Full-stack academic application covering application architecture, REST APIs, relational data and business workflows.
-
-### Hotel KPI & Cost Control Analysis
-
-Professional management-control and analytics work involving occupancy, operational costs, budget variance, revenue-related KPIs and decision-support reporting.
-
-No confidential customer, reservation, hotel-contract, invoice or private financial data is published.
+No confidential customer, reservation, contract, invoice or financial data is published.
 
 ---
 
@@ -164,8 +132,8 @@ No confidential customer, reservation, hotel-contract, invoice or private financ
 - Next.js App Router
 - React Server Components
 - Incremental CMS revalidation
-- Deferred Three.js rendering
-- Deferred background media
+- 3D view loaded after text and images, and only on devices that can run it
+- Still images of the same scenes everywhere else
 - Automated TypeScript validation
 - ESLint
 - Vitest
@@ -178,6 +146,34 @@ No confidential customer, reservation, hotel-contract, invoice or private financ
 
 ---
 
+## The flight
+
+One sky lies behind every public page. On the home page the scroll flies a small
+plane from world to world, and each stop is a chapter of the story. Every project
+has a world of its own, and opening a project moves the camera there without
+loading a new page.
+
+| Where | What |
+| --- | --- |
+| `components/flight/route.ts` | Lays out the stops and the camera positions for any story |
+| `components/flight/flight.ts` | The engine: camera, light, loading, quality for slow devices |
+| `components/flight/flight-canvas.tsx` | The canvas that stays while pages change |
+| `components/site/story.tsx`, `data/story.ts` | The chapters, and the built-in story |
+| `lib/scenes.ts` | The worlds, and which project and page has which |
+| `public/flight/v1` | Models, clouds and still images |
+| `design/flight` | The workshop: how the worlds are drawn and built |
+
+**Change it in the CMS:** *Home story* edits, adds, sorts and hides the chapters,
+and the flight is laid out for as many as there are. Projects and pages choose
+their world in the same way. `data/story.ts` is the story the site tells before
+the CMS has one. The [owner guide](docs/CMS_OWNER_GUIDE.md) explains the rest.
+
+Visitors who ask their system for less motion, save data, or have no graphics
+card get the same story as full-screen pictures. A button in the header stops the
+movement for everyone else.
+
+---
+
 ## Technology stack
 
 ### Application
@@ -185,11 +181,9 @@ No confidential customer, reservation, hotel-contract, invoice or private financ
 - Next.js 16
 - React 19
 - TypeScript
-- Tailwind CSS
-- Framer Motion
-- React Three Fiber
-- Drei
-- Three.js
+- Three.js, with shaders written for this site
+- Blender (as a Python module) for the 3D worlds
+- Tailwind CSS in the private CMS
 
 ### Platform and data
 
@@ -238,6 +232,7 @@ No confidential customer, reservation, hotel-contract, invoice or private financ
 | `/robots.txt` | Search-crawler directives |
 | `/sitemap.xml` | Canonical public URL discovery |
 | `/llms.txt` | AI-readable public summary |
+| `/llms-full.txt` | The public pages as plain text for AI assistants |
 | `/humans.txt` | Human-readable project attribution |
 | `/manifest.webmanifest` | Web application metadata |
 
@@ -352,6 +347,7 @@ npm run audit:seo
 npm run audit:lighthouse
 npm run content:audit
 npm run analytics:verify
+npm run flight:images
 ```
 
 | Command | Purpose |
@@ -370,6 +366,7 @@ npm run analytics:verify
 | `npm run audit:lighthouse` | Run performance, accessibility, SEO and best-practice budgets |
 | `npm run content:audit` | Compare CMS/public content structure |
 | `npm run analytics:verify` | Validate analytics-consent behavior |
+| `npm run flight:images` | Draw the still images of the 3D scenes again |
 
 ---
 
@@ -434,7 +431,8 @@ Administrative and authentication surfaces are intentionally separated from publ
 
 ```text
 app/                 Next.js routes, layouts, metadata and route handlers
-components/          Public UI, admin UI, analytics, security and SEO components
+components/          Public UI, 3D flight, admin UI, analytics, security and SEO components
+design/flight/       Workshop of the 3D worlds
 config/              Site-wide configuration
 constants/           Verified repository fallback content
 lib/                 CMS, Firebase, authentication, analytics and SEO utilities

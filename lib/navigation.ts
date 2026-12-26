@@ -76,3 +76,8 @@ export const getResumeNavigationLink = (links: readonly NavLink[]) =>
 
 export const getFooterNavigationLinks = (links: readonly NavLink[]) =>
   orderLinks(links).filter((link) => link.showInFooter !== false);
+
+export const isActivePath = (pathname: string, href: string) =>
+  href === "/"
+    ? pathname === "/"
+    : pathname === href || pathname.startsWith(`${href}/`);

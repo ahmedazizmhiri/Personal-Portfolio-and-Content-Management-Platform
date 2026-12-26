@@ -15,11 +15,13 @@ sourceRoots.forEach(walk);
 const source = files.map((file) => `\n/* ${relative(root, join(root, file))} */\n${readFileSync(join(root, file), "utf8")}`).join("");
 const read = (path) => readFileSync(join(root, path), "utf8");
 const layout = read("app/layout.tsx");
+const shell = read("components/site/shell.tsx");
+const siteLayout = read("app/(site)/layout.tsx");
 const bootstrap = read("components/analytics/consent-bootstrap.tsx");
 const provider = read("components/analytics/analytics-consent-provider.tsx");
 const clarity = read("components/analytics/clarity-loader.tsx");
 const consent = read("lib/analytics/consent.ts");
-const deferred = read("components/main/deferred-analytics.tsx");
+const deferred = read("components/analytics/deferred-analytics.tsx");
 const optionalTelemetry = read("lib/analytics/optional-telemetry.ts");
 const dialog = read("components/analytics/analytics-preferences-dialog.tsx");
 const events = read("lib/analytics/events.ts");
@@ -27,11 +29,10 @@ const gtmLoader = read("components/analytics/google-tag-manager-loader.tsx");
 const gtmRuntime = read("lib/analytics/google-tag-manager.ts");
 const pageView = read("components/analytics/page-view-tracker.tsx");
 const pageViewContract = read("lib/analytics/page-view.ts");
-const navbar = read("components/main/navbar.tsx");
-const mobileNavigation = read("components/main/mobile-navigation.tsx");
-const projectSocialLinks = read("components/sub/project-social-links.tsx");
-const projectDetailPage = read("app/projects/[slug]/page.tsx");
-const contactForm = read("components/main/contact-form.tsx");
+const navbar = read("components/site/header.tsx");
+const mobileNavigation = read("components/site/mobile-menu.tsx");
+const projectDetailPage = read("app/(site)/projects/[slug]/page.tsx");
+const contactForm = read("components/site/contact-form.tsx");
 const contactRoute = read("app/api/contact/route.ts");
 const privacy = read("lib/security/privacy.ts");
 const logout = read("app/api/auth/logout/route.ts");
@@ -41,11 +42,14 @@ const check = (condition, message) => { if (!condition) failures.push(message); 
 check(!/gtag\/js\?id=|gtag\s*\(\s*["']config["']/.test(source), "Direct GA4 loading/configuration found.");
 check((source.match(/googletagmanager\.com\/gtm\.js/g) || []).length === 1, "Expected exactly one GTM loader.");
 check(!/GTM-K7HDCQLJ|G-W7WJF6YR9X|xmuct2445j/.test(source), "A production analytics ID is hard-coded in source.");
-check(layout.includes("<ConsentBootstrap") && layout.includes("<AnalyticsConsentProvider"), "Consent bootstrap/provider missing from root layout.");
-check(layout.indexOf("<ConsentBootstrap") < layout.indexOf("<AnalyticsConsentProvider"), "Consent bootstrap must precede the provider/GTM loader.");
+// The bootstrap runs in the head of every page. The provider, and with it every
+// loader, belongs to the public pages only.
+check(layout.includes("<ConsentBootstrap") && layout.indexOf("<ConsentBootstrap") < layout.indexOf("<body"), "Consent bootstrap is missing from the document head.");
+check(siteLayout.includes("<SiteShell") && shell.includes("<AnalyticsConsentProvider"), "Consent provider is missing from the public pages.");
+check(!layout.includes("AnalyticsConsentProvider"), "The consent provider must not reach the CMS.");
 check(
-  layout.indexOf("<DeferredAnalytics") > layout.indexOf("<AnalyticsConsentProvider")
-    && layout.indexOf("<DeferredAnalytics") < layout.indexOf("</AnalyticsConsentProvider>"),
+  shell.indexOf("<DeferredAnalytics") > shell.indexOf("<AnalyticsConsentProvider")
+    && shell.indexOf("<DeferredAnalytics") < shell.indexOf("</AnalyticsConsentProvider>"),
   "Vercel telemetry must be rendered inside the consent provider.",
 );
 check(bootstrap.includes("'consent','default'") && bootstrap.includes("analytics_storage:analyticsStorage"), "Default analytics consent is missing.");
@@ -88,15 +92,10 @@ check(
   "Mobile navigation Resume CTA is not tracked.",
 );
 check(
-  projectSocialLinks.includes("project_slug:")
-    && projectSocialLinks.includes("projectSlug"),
-  "Project social-link analytics do not carry a stable project slug.",
-);
-
-check(
-  projectDetailPage.includes('event: "project_demo_click"')
+  ["project_demo_click", "project_repository_click", "project_cta_click"]
+    .every((event) => projectDetailPage.includes(`"${event}"`))
     && projectDetailPage.includes("project_slug: project.slug"),
-  "Project demo analytics do not carry a stable project slug.",
+  "Project link analytics do not carry a stable project slug.",
 );
 check(
   deferred.includes("useAnalyticsConsent")

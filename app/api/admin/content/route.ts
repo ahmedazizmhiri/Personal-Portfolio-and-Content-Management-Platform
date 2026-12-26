@@ -15,14 +15,21 @@ import {
 import {
   builderCompoundMutationSchema,
   contentMutationSchema,
+  designTextsSchema,
   type EditableCmsTable,
+  editableCmsTables,
+  fieldIssue,
   isEditableCmsTable,
+  listMutationSchema,
   validateCmsRow,
 } from "@/lib/security/validation";
+import { builtInRows } from "@/lib/story";
 import { createFirebaseAdminClient } from "@/lib/firebase/admin";
 import { isFirebaseAdminConfigured } from "@/lib/firebase/config";
 
 export const dynamic = "force-dynamic";
+/** Seconds. Taking over the texts of the design changes about 200 entries. */
+export const maxDuration = 60;
 
 const mutationLimit = async (
   request: Request,
@@ -199,7 +206,7 @@ const atomicMutationErrorResponse = (error: FirebaseMutationError) => {
   switch (error.code) {
     case "CMS02":
       return jsonError(
-        "This entry changed in another session. Reload and merge your edits.",
+        "This was changed somewhere else in the meantime. Reload the page and make your change again.",
         409,
         "edit_conflict",
       );
@@ -213,7 +220,7 @@ const atomicMutationErrorResponse = (error: FirebaseMutationError) => {
       );
     case "CMS05":
       return jsonError(
-        "Published projects require a summary and meaningful evidence in every visible case-study section.",
+        "A project that is online needs a summary, and a text in every section that is shown.",
         409,
         "project_incomplete",
       );
@@ -514,7 +521,7 @@ const publicationIssue = async (
         : null;
     }
     if (row.published !== true || row.status !== "published") {
-      return "Published projects must use both status=published and published=true.";
+      return "The state and the visibility of the project do not match.";
     }
 
     const id = typeof row.id === "string" ? row.id : null;
@@ -815,6 +822,98 @@ const duplicatedPageItemsUploadIssue = async (
   return null;
 };
 
+/** Sorts a list, or copies the built-in story into the CMS. */
+const changeList = async (
+  request: Request,
+  actorUserId: string,
+  change: ReturnType<typeof listMutationSchema.parse>,
+) => {
+  if (!(await ensureRevisionStore())) {
+    return jsonError(
+      "The CMS hardening migration must be applied before content can change.",
+      503,
+      "migration_required",
+    );
+  }
+
+  const firebase = createFirebaseAdminClient();
+  const reorder = change.action === "reorder";
+  const table = reorder ? change.table : "story_chapters";
+  const { data, error } = reorder
+    ? await firebase.rpc("reorder_cms_list", {
+        p_table: table,
+        p_ids: change.ids,
+        p_actor_user_id: actorUserId,
+      })
+    : await firebase.rpc("start_home_story", {
+        p_table: table,
+        p_chapters: builtInRows(),
+        p_actor_user_id: actorUserId,
+      });
+  if (error || !data) return atomicMutationErrorResponse(error ?? {});
+
+  await writeAdminAudit({
+    actorUserId,
+    action: reorder ? "cms_list_reordered" : "cms_home_story_started",
+    entityType: table,
+    metadata: { revisionRecorded: true, revisionIds: data.revisionIds },
+    request,
+  });
+  publishContentChange([table]);
+  return jsonOk({ rows: data.rows });
+};
+
+/**
+ * Brings the short texts of the design into the CMS. Two steps keep each
+ * transaction small. Both can be repeated: what is done is not done again.
+ */
+const decideOnDesignTexts = async (
+  request: Request,
+  actorUserId: string,
+  decision: "use" | "keep",
+) => {
+  if (!(await ensureRevisionStore())) {
+    return jsonError(
+      "The CMS hardening migration must be applied before content can change.",
+      503,
+      "migration_required",
+    );
+  }
+
+  const firebase = createFirebaseAdminClient();
+  const projectTables = ["projects", "project_sections"];
+  const steps =
+    decision === "keep"
+      ? [{ p_tables: [], p_decision: decision }]
+      : [
+          { p_tables: projectTables, p_decision: null },
+          {
+            p_tables: editableCmsTables.filter(
+              (table) => !projectTables.includes(table),
+            ),
+            p_decision: decision,
+          },
+        ];
+  let changed = 0;
+  for (const step of steps) {
+    const { data, error } = await firebase.rpc("use_design_texts", {
+      ...step,
+      p_actor_user_id: actorUserId,
+    });
+    if (error || !data) return atomicMutationErrorResponse(error ?? {});
+    changed += data.changed;
+    await writeAdminAudit({
+      actorUserId,
+      action: "cms_design_texts_decided",
+      entityType: "content",
+      metadata: { decision, changed: data.changed },
+      request,
+    });
+    publishContentChange(data.tables);
+  }
+  return jsonOk({ changed });
+};
+
 export async function GET(request: Request) {
   const admin = await requireAdminApi(request, {
     requireMfa: true,
@@ -860,12 +959,27 @@ export async function POST(request: Request) {
 
   const body = await request.json().catch(() => null);
   const builderMutation = builderCompoundMutationSchema.safeParse(body);
+  const listMutation = listMutationSchema.safeParse(body);
+  const designTexts = designTextsSchema.safeParse(body);
   const limited = await mutationLimit(
     request,
     admin.user.id,
-    builderMutation.success ? "builder" : "save",
+    builderMutation.success || listMutation.success || designTexts.success
+      ? "builder"
+      : "save",
   );
   if (!limited.allowed) return rateLimitResponse(limited);
+
+  if (listMutation.success) {
+    return changeList(request, admin.user.id, listMutation.data);
+  }
+  if (designTexts.success) {
+    return decideOnDesignTexts(
+      request,
+      admin.user.id,
+      designTexts.data.decision,
+    );
+  }
 
   if (builderMutation.success) {
     if (!(await ensureRevisionStore())) {
@@ -977,11 +1091,7 @@ export async function POST(request: Request) {
   const table = parsed.data.table;
   const validated = validateCmsRow(table, parsed.data.values);
   if (!validated.success) {
-    return jsonError(
-      validated.error.issues[0]?.message ?? "Invalid CMS fields.",
-      400,
-      "validation_error",
-    );
+    return jsonError(fieldIssue(validated.error), 400, "validation_error");
   }
   const row = validated.data;
   const uploadError = await uploadAvailabilityIssue(table, row);

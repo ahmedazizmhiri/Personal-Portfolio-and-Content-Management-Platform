@@ -4,7 +4,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 
 import {
+  useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import {
@@ -26,15 +28,24 @@ import {
   imageMimeTypes,
 } from "@/components/admin/cms-field-input";
 
+import {
+  buttonClass,
+  dangerClass,
+  mainButtonClass,
+} from "@/components/admin/admin-buttons";
+import { image, sectionOf } from "@/components/admin/content-sections";
+import { ScenePicker } from "@/components/admin/scene-picker";
 import { ProjectCaseStudyEditor } from "@/components/admin/projects/project-case-study-editor";
 import { ProjectMediaManager } from "@/components/admin/projects/project-media-manager";
+
+import { getProjectCompleteness } from "@/lib/content-completeness";
+import { sceneForProject, sceneIds } from "@/lib/scenes";
 
 import type {
   ProjectWorkspaceLink,
   ProjectWorkspaceMedia,
   ProjectWorkspaceProject,
   ProjectWorkspaceSection,
-  ProjectWorkspaceSectionDefinition,
   ProjectWorkspaceStatus,
 } from "@/lib/projects/project-workspace-types";
 
@@ -49,6 +60,7 @@ type WorkspaceTab =
 type Draft = {
   title: string;
   type: string;
+  scene: string;
   summary: string;
   description: string;
 
@@ -98,13 +110,35 @@ const projectGroups = [
   "Archived",
 ] as const;
 
-const linkTypes = [
-  ["github", "GitHub"],
-  ["linkedin", "LinkedIn"],
-  ["demo", "Live demo"],
-  ["case_study", "Case study"],
-  ["external", "External"],
-] as const;
+/** The site has its own words for the first three. */
+const linkFields: CmsField[] = [
+  {
+    key: "link_type",
+    label: "Kind",
+    kind: "select",
+    required: true,
+    options: [
+      { label: "Demo, as “Open the demo”", value: "demo" },
+      { label: "GitHub, as “See the code”", value: "github" },
+      { label: "LinkedIn, as “See the LinkedIn post”", value: "linkedin" },
+      { label: "Another page, with your own text", value: "external" },
+    ],
+  },
+  {
+    key: "url",
+    label: "Address",
+    kind: "external-url",
+    required: true,
+    placeholder: "https://...",
+  },
+  {
+    key: "label",
+    label: "Text of the link",
+    maxLength: 120,
+    placeholder: "Visit the website",
+  },
+  { key: "is_visible", label: "Show on the site", kind: "checkbox" },
+];
 
 const inputClass =
   "min-h-11 w-full rounded-lg border border-white/10 bg-[#151030] px-3 py-2.5 text-white outline-none transition focus:border-cyan-300/60";
@@ -124,6 +158,9 @@ const toDraft = (
 
   type:
     project.type ?? "",
+
+  scene:
+    project.scene ?? "",
 
   summary:
     project.summary ?? "",
@@ -245,52 +282,15 @@ const comparable = (
       ),
   });
 
-const coverField: CmsField = {
-  key:
-    "cover_image_url",
-
-  label:
-    "Cover image",
-
-  kind:
-    "asset-image",
-
-  bucket:
-    "project-images",
-
-  accept:
-    imageAccept,
-
-  allowedMimeTypes:
-    imageMimeTypes,
-};
-
-const cardImageField: CmsField = {
-  key:
-    "card_image_url",
-
-  label:
-    "Project card image",
-
-  kind:
-    "asset-image",
-
-  bucket:
-    "project-images",
-
-  accept:
-    imageAccept,
-
-  allowedMimeTypes:
-    imageMimeTypes,
-};
-
 const ogImageField: CmsField = {
   key:
     "open_graph_image",
 
   label:
-    "Open Graph image",
+    "Social preview image",
+
+  helpText:
+    "Leave it empty: the site then draws one with the project's 3D world.",
 
   kind:
     "asset-image",
@@ -305,45 +305,59 @@ const ogImageField: CmsField = {
     imageMimeTypes,
 };
 
-const tagsField: CmsField = {
-  key: "tags",
-  label: "Domain tags",
-  kind: "list",
+const pageOrderField: CmsField = {
+  key: "projects_page_order",
+  label: "Projects page",
+  kind: "number",
 };
 
-const toolsField: CmsField = {
-  key: "tools",
-  label: "Tools / technologies",
-  kind: "list",
+const featuredOrderField: CmsField = {
+  key: "home_featured_order",
+  label: "Featured projects",
+  kind: "number",
 };
+
+const featuredField: CmsField = {
+  key: "featured",
+  label: "Featured project",
+  kind: "checkbox",
+};
+
+/** The same fields as for a new project. World and address are elsewhere. */
+const mainFields = (sectionOf("projects")?.fields ?? []).filter(
+  ({ key }) => key !== "slug" && key !== "scene",
+);
+
+const unusedFields: CmsField[] = [
+  {
+    key: "description",
+    label: "Full description",
+    kind: "textarea",
+    helpText: "Only used when the summary is empty.",
+  },
+  { key: "organisation", label: "Organisation or client" },
+  {
+    key: "project_group",
+    label: "Project group",
+    kind: "select",
+    options: projectGroups,
+  },
+  { key: "start_date", label: "Start", kind: "date" },
+  { key: "end_date", label: "End", kind: "date" },
+  image("cover_image_url", "Cover image", "project-images"),
+  image("card_image_url", "Card image", "project-images"),
+];
 
 export function ProjectWorkspace({
   initialProject,
   initialLinks,
   initialSections,
-  sectionDefinitions,
   initialMedia,
-  sectionCount,
-  mediaCount,
 }: {
-  initialProject:
-    ProjectWorkspaceProject;
-
-  initialLinks:
-    ProjectWorkspaceLink[];
-
-  initialSections:
-    ProjectWorkspaceSection[];
-
-  sectionDefinitions:
-    ProjectWorkspaceSectionDefinition[];
-
-  initialMedia:
-    ProjectWorkspaceMedia[];
-
-  sectionCount: number;
-
-  mediaCount: number;
+  initialProject: ProjectWorkspaceProject;
+  initialLinks: ProjectWorkspaceLink[];
+  initialSections: ProjectWorkspaceSection[];
+  initialMedia: ProjectWorkspaceMedia[];
 }) {
   const router = useRouter();
   const [project, setProject] =
@@ -421,12 +435,25 @@ export function ProjectWorkspace({
     setDeleteStatus,
   ] = useState("");
 
-  const [
-    mediaCountValue,
-    setMediaCountValue,
-  ] = useState(
-    mediaCount,
-  );
+  const [sections, setSections] = useState(initialSections);
+  const [media, setMedia] = useState(initialMedia);
+
+  // The first visit after a change still gets the page from before. It is made
+  // here, so that the owner finds the new one.
+  const isUnchanged = useRef(true);
+  useEffect(() => {
+    if (isUnchanged.current) {
+      isUnchanged.current = false;
+      return;
+    }
+    if (!project.published) return;
+    const visit = setTimeout(() => {
+      void fetch(`/projects/${project.slug}`, { cache: "no-store" }).catch(
+        () => undefined,
+      );
+    }, 1_500);
+    return () => clearTimeout(visit);
+  }, [media, project, sections]);
 
   const normalizedSlugDraft =
     slugDraft.trim();
@@ -444,7 +471,9 @@ export function ProjectWorkspace({
       normalizedSlugDraft,
     );
 
-    const dirty = useMemo(
+  const activeSections = sections.filter(({ is_archived }) => !is_archived);
+
+  const dirty = useMemo(
     () =>
       comparable(
         draft,
@@ -456,22 +485,21 @@ export function ProjectWorkspace({
       links,
     ],
   );
-  const recommendationHasType =
-    draft.type.trim().length > 0;
-
-  const recommendationHasTags =
-    draft.tags.some(
-      (tag) => tag.trim().length > 0,
-    );
-
-  const recommendationHasTools =
-    draft.tools.some(
-      (tool) => tool.trim().length > 0,
-    );
-
-  const recommendationPublishReady =
-    recommendationHasType &&
-    recommendationHasTags;
+  /** What is missing before visitors can see the project. */
+  const completeness = getProjectCompleteness(
+    { ...draft, slug: project.slug, status: "published", published: true },
+    activeSections.map((section) => ({
+      ...section,
+      items: section.items.filter(({ is_visible }) => is_visible),
+      media:
+        section.section_type === "media_gallery"
+          ? media.filter(
+              (item) =>
+                item.project_section_id === section.id && item.is_visible,
+            )
+          : [],
+    })),
+  );
   const hardDeleteStateReady =
     project.status ===
       "archived" &&
@@ -504,6 +532,24 @@ export function ProjectWorkspace({
       }),
     );
   };
+
+  /** A project that is online must stay complete. */
+  const isMissingSomething =
+    draft.status === "published" && !completeness.publishable;
+  const cannotSave =
+    saving || deletingProject || !dirty || isMissingSomething;
+
+  const draftInput = (field: CmsField) => (
+    <CmsFieldInput
+      key={field.key}
+      field={field}
+      value={draft[field.key as keyof Draft]}
+      request={adminFetch}
+      onChange={(value) =>
+        setDraft((current) => ({ ...current, [field.key]: value }))
+      }
+    />
+  );
 
   const setWorkflowState = (
     value:
@@ -560,10 +606,10 @@ export function ProjectWorkspace({
 
         {
           link_type:
-            "external",
+            "demo",
 
           label:
-            "External link",
+            "",
 
           url: "",
 
@@ -936,7 +982,7 @@ export function ProjectWorkspace({
         !savedLinks
       ) {
         setStatus(
-          adminApiError(data),
+          adminApiError(data, [...mainFields, ...unusedFields, ...linkFields]),
         );
 
         return;
@@ -971,9 +1017,7 @@ export function ProjectWorkspace({
         ),
       );
 
-      setStatus(
-        "Project workspace saved.",
-      );
+      setStatus("");
     } catch {
       setStatus(
         "The project workspace could not be saved.",
@@ -1001,13 +1045,13 @@ export function ProjectWorkspace({
       {
         id: "media",
         label:
-          `Media (${mediaCountValue})`,
+          `Media (${media.length})`,
       },
 
       {
         id: "case_study",
         label:
-          `Case Study (${sectionCount})`,
+          `Case Study (${activeSections.length})`,
       },
 
       {
@@ -1049,14 +1093,14 @@ export function ProjectWorkspace({
 
               <span className="rounded-full bg-white/5 px-3 py-1 text-gray-300">
                 {
-                  sectionCount
+                  activeSections.length
                 }{" "}
                 sections
               </span>
 
                 <span className="rounded-full bg-white/5 px-3 py-1 text-gray-300">
                 {
-                  mediaCountValue
+                  media.length
                 }{" "}
                 media
               </span>
@@ -1085,31 +1129,6 @@ export function ProjectWorkspace({
                   Preview
                 </Link>
               )}
-
-            <button
-  type="button"
-  onClick={() =>
-    void save()
-  }
-    disabled={
-    saving ||
-    deletingProject ||
-    !dirty ||
-    (
-      draft.status === "published" &&
-      !recommendationPublishReady
-    )
-  }
-              className="button-primary inline-flex min-h-11 items-center gap-2 rounded-lg px-5 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              <FiSave
-                aria-hidden="true"
-              />
-
-              {saving
-                ? "Saving..."
-                : "Save"}
-            </button>
           </div>
         </div>
 
@@ -1143,794 +1162,174 @@ export function ProjectWorkspace({
         </nav>
       </header>
 
-      {tab ===
-        "overview" && (
+      {tab === "overview" && (
         <div className="mt-5 grid gap-5">
           <section className={cardClass}>
-            <h2 className="text-xl font-semibold text-white">
-              Project identity
-            </h2>
-
+            <h2 className="text-xl font-semibold text-white">What it is</h2>
             <div className="mt-5 grid gap-4 md:grid-cols-2">
-              <label className="grid gap-2 text-sm text-gray-300">
-                <span>
-                  Title
-                </span>
-
-                <input
-                  required
-                  value={
-                    draft.title
-                  }
-                  onChange={(
-                    event,
-                  ) =>
-                    setField(
-                      "title",
-                      event
-                        .target
-                        .value,
-                    )
-                  }
-                  className={
-                    inputClass
-                  }
-                />
-              </label>
-
-                            <div className="grid gap-2 text-sm text-gray-300">
-                <label
-                  htmlFor={`project-slug-${project.id}`}
-                >
-                  Slug
-                </label>
-
-                <input
-                  id={`project-slug-${project.id}`}
-                  value={
-                    slugDraft
-                  }
-                  onChange={(
-                    event,
-                  ) =>
-                    setSlugDraft(
-                      event.target
-                        .value,
-                    )
-                  }
-                  autoCapitalize="none"
-                  autoCorrect="off"
-                  spellCheck={
-                    false
-                  }
-                  maxLength={
-                    200
-                  }
-                  className={
-                    inputClass
-                  }
-                />
-
-                <p className="break-all font-mono text-xs text-gray-500">
-                  Current URL:
-                  {" "}
-                  /projects/
-                  {project.slug}
-                </p>
-
-                <p className="text-xs leading-5 text-gray-500">
-                  Use lowercase
-                  letters, numbers
-                  and single
-                  hyphens only.
-                  Renaming creates
-                  a permanent
-                  redirect from the
-                  old project URL.
-                </p>
-
-                {slugChanged &&
-                  !slugValid && (
-                    <p className="text-xs text-red-200">
-                      Invalid slug.
-                      Example:
-                      personal-portfolio-platform
-                    </p>
-                  )}
-
-                {slugChanged &&
-                  dirty && (
-                    <p className="text-xs text-amber-200">
-                      Save the other
-                      Workspace
-                      changes before
-                      renaming the
-                      slug.
-                    </p>
-                  )}
-
-                <div className="flex flex-wrap items-center gap-3">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      void renameSlug()
-                    }
-                                        disabled={
-                      renamingSlug ||
-                      deletingProject ||
-                      saving ||
-                      dirty ||
-                      !slugChanged ||
-                      !slugValid
-                    }
-                    className="inline-flex min-h-11 items-center rounded-lg border border-amber-300/20 bg-amber-300/10 px-4 py-2 text-sm font-semibold text-amber-100 transition hover:bg-amber-300/15 disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    {renamingSlug
-                      ? "Renaming..."
-                      : "Rename slug"}
-                  </button>
-
-                  {slugChanged &&
-                    slugValid &&
-                    !dirty && (
-                      <span className="text-xs text-amber-100">
-                        This changes
-                        the canonical
-                        project URL.
-                      </span>
-                    )}
-                </div>
-
-                <p
-                  aria-live="polite"
-                  className="min-h-5 text-xs text-cyan-100"
-                >
-                  {
-                    slugStatus
-                  }
-                </p>
-              </div>
-
-
-              <label className="grid gap-2 text-sm text-gray-300">
-                <span>
-                  Organisation /
-                  client
-                </span>
-
-                <input
-                  value={
-                    draft.organisation
-                  }
-                  onChange={(
-                    event,
-                  ) =>
-                    setField(
-                      "organisation",
-                      event
-                        .target
-                        .value,
-                    )
-                  }
-                  className={
-                    inputClass
-                  }
-                />
-              </label>
-
-              <label className="grid gap-2 text-sm text-gray-300">
-                <span>
-                  Project group
-                </span>
-
-                <select
-                  value={
-                    draft.project_group
-                  }
-                  onChange={(
-                    event,
-                  ) =>
-                    setField(
-                      "project_group",
-                      event
-                        .target
-                        .value,
-                    )
-                  }
-                  className={
-                    inputClass
-                  }
-                >
-                  {projectGroups.map(
-                    (group) => (
-                      <option
-                        key={
-                          group
-                        }
-                        value={
-                          group
-                        }
-                      >
-                        {
-                          group
-                        }
-                      </option>
-                    ),
-                  )}
-                </select>
-              </label>
-
-              <label className="grid gap-2 text-sm text-gray-300">
-                <span>
-                  Start date
-                </span>
-
-                <input
-                  type="date"
-                  value={
-                    draft.start_date
-                  }
-                  onChange={(
-                    event,
-                  ) =>
-                    setField(
-                      "start_date",
-                      event
-                        .target
-                        .value,
-                    )
-                  }
-                  className={
-                    inputClass
-                  }
-                />
-              </label>
-
-              <label className="grid gap-2 text-sm text-gray-300">
-                <span>
-                  End date
-                </span>
-
-                <input
-                  type="date"
-                  value={
-                    draft.end_date
-                  }
-                  onChange={(
-                    event,
-                  ) =>
-                    setField(
-                      "end_date",
-                      event
-                        .target
-                        .value,
-                    )
-                  }
-                  className={
-                    inputClass
-                  }
-                />
-              </label>
-                       </div>
+              {mainFields.map(draftInput)}
+            </div>
           </section>
 
           <section className={cardClass}>
-            <h2 className="text-xl font-semibold text-white">
-              At a glance
-            </h2>
-
-            <p className="mt-2 text-sm leading-6 text-gray-400">
-              Control the recruiter-facing facts shown near the top of the
-              public project page.
+            <h2 className="text-xl font-semibold text-white">3D world</h2>
+            <p className="mb-5 mt-2 max-w-3xl text-sm leading-6 text-gray-400">
+              It stands for the project on its page, in the lists of projects,
+              and in the picture that shows when somebody shares the link.
             </p>
+            <ScenePicker
+              name="project-scene"
+              label="World of this project"
+              value={draft.scene}
+              scenes={sceneIds}
+              automatic={sceneForProject({ slug: project.slug })}
+              onChange={(scene) => setField("scene", scene)}
+            />
+          </section>
 
-            <div className="mt-5 grid gap-5">
-              <div className="grid gap-4 md:grid-cols-2">
-                <label className="grid gap-2 text-sm text-gray-300">
-                  <span>
-                    Project type
-                    {draft.status === "published" ? " *" : ""}
-                  </span>
-
-                  <input
-                    value={draft.type}
-                    onChange={(event) =>
-                      setField(
-                        "type",
-                        event.target.value,
-                      )
-                    }
-                    className={inputClass}
-                  />
-
-                  <p className="text-xs leading-5 text-gray-500">
-                    Main project classification displayed publicly.
-                  </p>
-
-                  {draft.status === "published" &&
-                    !recommendationHasType && (
-                      <p className="text-xs leading-5 text-red-200">
-                        Required before this project can be published.
-                      </p>
-                    )}
-                </label>
-
-                <label className="grid gap-2 text-sm text-gray-300">
-                  <span>
-                    Your role
-                  </span>
-
-                  <input
-                    value={draft.role}
-                    onChange={(event) =>
-                      setField(
-                        "role",
-                        event.target.value,
-                      )
-                    }
-                    className={inputClass}
-                  />
-
-                  <p className="text-xs leading-5 text-gray-500">
-                    Displayed as the primary role in the public At a glance
-                    block when provided.
-                  </p>
-                </label>
-              </div>
-
-              <div>
-                <CmsFieldInput
-                  field={tagsField}
-                  value={draft.tags}
-                  request={adminFetch}
-                  onChange={(value) =>
-                    setField(
-                      "tags",
-                      Array.isArray(value)
-                        ? value.map(String)
-                        : [],
-                    )
-                  }
-                />
-
-                {draft.status === "published" &&
-                  !recommendationHasTags && (
-                    <p className="mt-2 text-xs leading-5 text-red-200">
-                      Add at least one domain tag before publishing.
-                    </p>
-                  )}
-              </div>
-
-              <CmsFieldInput
-                field={toolsField}
-                value={draft.tools}
-                request={adminFetch}
-                onChange={(value) =>
-                  setField(
-                    "tools",
-                    Array.isArray(value)
-                      ? value.map(String)
-                      : [],
-                  )
-                }
+          <section className={cardClass}>
+            <h2 className="text-xl font-semibold text-white">Address</h2>
+            <label className="mt-5 grid max-w-2xl gap-2 text-sm text-gray-300">
+              End of the page&apos;s address
+              <input
+                value={slugDraft}
+                onChange={(event) => setSlugDraft(event.target.value)}
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                maxLength={200}
+                className={inputClass}
               />
-
-              <div className="grid gap-4 md:grid-cols-2">
-                <div className="rounded-lg border border-white/10 bg-black/10 p-4">
-                  <p className="text-xs font-semibold uppercase tracking-wider text-cyan-200">
-                    Status
-                  </p>
-
-                  <p className="mt-2 text-sm text-gray-200">
-                    {draft.status === "published"
-                      ? "Published case study"
-                      : draft.status}
-                  </p>
-
-                  <p className="mt-2 text-xs leading-5 text-gray-500">
-                    Controlled from the Publishing tab.
-                  </p>
-                </div>
-
-                <div className="rounded-lg border border-white/10 bg-black/10 p-4">
-                  <p className="text-xs font-semibold uppercase tracking-wider text-cyan-200">
-                    Evidence
-                  </p>
-
-                  <p className="mt-2 text-sm text-gray-200">
-                    Calculated automatically
-                  </p>
-
-                  <p className="mt-2 text-xs leading-5 text-gray-500">
-                    Based on meaningful published case-study sections and
-                    project media. This value is not manually editable.
-                  </p>
-                </div>
-              </div>
-            </div>
-          </section>
-
-          <section className={cardClass}>
-            <h2 className="text-xl font-semibold text-white">
-              Recruiter-facing content
-            </h2>
-
-            <div className="mt-5 grid gap-4">
-              <label className="grid gap-2 text-sm text-gray-300">
-                <span>
-                  Short summary
-                </span>
-
-                <textarea
-                  value={
-                    draft.summary
-                  }
-                  onChange={(
-                    event,
-                  ) =>
-                    setField(
-                      "summary",
-                      event
-                        .target
-                        .value,
-                    )
-                  }
-                  className={
-                    textareaClass
-                  }
-                />
-              </label>
-
-              <label className="grid gap-2 text-sm text-gray-300">
-                <span>
-                  Full description
-                </span>
-
-                <textarea
-                  value={
-                    draft.description
-                  }
-                  onChange={(
-                    event,
-                  ) =>
-                    setField(
-                      "description",
-                      event
-                        .target
-                        .value,
-                    )
-                  }
-                  className={`${textareaClass} min-h-44`}
-                />
-              </label>
-
-            </div>
-          </section>
-
-          <section className={cardClass}>
-            <h2 className="text-xl font-semibold text-white">
-              Primary media
-            </h2>
-
-            <p className="mt-2 text-sm text-gray-400">
-              These assets control
-              the project page,
-              project card and
-              social preview.
+            </label>
+            <p className="mt-2 max-w-2xl text-xs leading-5 text-gray-400">
+              Small letters, numbers and hyphens. Links to the old address keep
+              working.
             </p>
-
-            <div className="mt-5 grid gap-5 lg:grid-cols-2">
-              <CmsFieldInput
-                field={
-                  coverField
+            {slugChanged && !slugValid ? (
+              <p className="mt-2 text-xs text-red-200">
+                This cannot be an address. A good one:
+                personal-portfolio-platform
+              </p>
+            ) : null}
+            {slugChanged && dirty ? (
+              <p className="mt-2 text-xs text-amber-200">
+                Save the other changes first.
+              </p>
+            ) : null}
+            <div className="mt-4 flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                onClick={() => void renameSlug()}
+                disabled={
+                  renamingSlug ||
+                  deletingProject ||
+                  saving ||
+                  dirty ||
+                  !slugChanged ||
+                  !slugValid
                 }
-                value={
-                  draft.cover_image_url
-                }
-                request={
-                  adminFetch
-                }
-                onChange={(
-                  value,
-                ) =>
-                  setField(
-                    "cover_image_url",
-                    typeof value ===
-                      "string"
-                      ? value
-                      : "",
-                  )
-                }
-              />
-
-              <CmsFieldInput
-                field={
-                  cardImageField
-                }
-                value={
-                  draft.card_image_url
-                }
-                request={
-                  adminFetch
-                }
-                onChange={(
-                  value,
-                ) =>
-                  setField(
-                    "card_image_url",
-                    typeof value ===
-                      "string"
-                      ? value
-                      : "",
-                  )
-                }
-              />
+                className={buttonClass}
+              >
+                {renamingSlug ? "Changing..." : "Change the address"}
+              </button>
+              <p aria-live="polite" className="text-sm text-cyan-100">
+                {slugStatus}
+              </p>
             </div>
           </section>
+
+          <details className={cardClass}>
+            <summary className="cursor-pointer text-sm font-medium text-gray-300">
+              Not shown in the present design
+            </summary>
+            <div className="mt-5 grid gap-4 md:grid-cols-2">
+              {unusedFields.map(draftInput)}
+            </div>
+          </details>
         </div>
       )}
 
       {tab === "links" && (
-        <section
-          className={`mt-5 ${cardClass}`}
-        >
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="text-xl font-semibold text-white">
-                Project links
-              </h2>
-
-              <p className="mt-2 text-sm text-gray-400">
-                GitHub, LinkedIn,
-                live demos, case
-                studies and future
-                external resources.
-              </p>
-            </div>
-
-            <button
-              type="button"
-              onClick={addLink}
-              className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-cyan-300/20 bg-cyan-300/10 px-4 py-2 text-sm text-cyan-100 hover:bg-cyan-300/15"
-            >
-              <FiPlus
-                aria-hidden="true"
-              />
-              Add link
-            </button>
-          </div>
-
-          <div className="mt-5 grid gap-4">
-            {links.map(
-              (
-                link,
-                index,
-              ) => (
-                <article
+        <section className={`mt-5 ${cardClass}`}>
+          <h2 className="text-xl font-semibold text-white">
+            Links of the project
+          </h2>
+          <p className="mt-2 text-sm leading-6 text-gray-400">
+            They stand below the title of the project page. The first one is a
+            button.
+          </p>
+          <ol className="mt-5 grid gap-4">
+            {links.map((link, index) => {
+              const hasOwnText = !["demo", "github", "linkedin"].includes(
+                link.link_type,
+              );
+              return (
+                <li
                   key={`${link.id ?? "new"}-${index}`}
-                  className="grid gap-4 rounded-lg border border-white/10 bg-black/10 p-4 lg:grid-cols-[10rem_1fr_1.5fr_7rem_auto]"
+                  className="rounded-lg border border-white/10 bg-black/10 p-4"
                 >
-                  <label className="grid gap-2 text-sm text-gray-300">
-                    <span>
-                      Type
-                    </span>
-
-                    <select
-                      value={
-                        link.link_type
-                      }
-                      onChange={(
-                        event,
-                      ) =>
-                        updateLink(
-                          index,
-                          {
-                            link_type:
-                              event
-                                .target
-                                .value,
-                          },
-                        )
-                      }
-                      className={
-                        inputClass
-                      }
-                    >
-                      {linkTypes.map(
-                        ([
-                          value,
-                          label,
-                        ]) => (
-                          <option
-                            key={
-                              value
-                            }
-                            value={
-                              value
-                            }
-                          >
-                            {
-                              label
-                            }
-                          </option>
-                        ),
-                      )}
-                    </select>
-                  </label>
-
-                  <label className="grid gap-2 text-sm text-gray-300">
-                    <span>
-                      Label
-                    </span>
-
-                    <input
-                      value={
-                        link.label ??
-                        ""
-                      }
-                      onChange={(
-                        event,
-                      ) =>
-                        updateLink(
-                          index,
-                          {
-                            label:
-                              event
-                                .target
-                                .value,
-                          },
-                        )
-                      }
-                      className={
-                        inputClass
-                      }
-                    />
-                  </label>
-
-                  <label className="grid gap-2 text-sm text-gray-300">
-                    <span>
-                      HTTPS URL
-                    </span>
-
-                    <input
-                      type="url"
-                      required
-                      value={
-                        link.url
-                      }
-                      onChange={(
-                        event,
-                      ) =>
-                        updateLink(
-                          index,
-                          {
-                            url:
-                              event
-                                .target
-                                .value,
-                          },
-                        )
-                      }
-                      className={
-                        inputClass
-                      }
-                    />
-                  </label>
-
-                  <label className="grid gap-2 text-sm text-gray-300">
-                    <span>
-                      Order
-                    </span>
-
-                    <input
-                      type="number"
-                      value={
-                        link.display_order
-                      }
-                      onChange={(
-                        event,
-                      ) =>
-                        updateLink(
-                          index,
-                          {
-                            display_order:
-                              Number(
-                                event
-                                  .target
-                                  .value,
-                              ),
-                          },
-                        )
-                      }
-                      className={
-                        inputClass
-                      }
-                    />
-                  </label>
-
-                  <div className="flex items-end gap-2">
-                    <label className="flex min-h-11 items-center gap-2 px-2 text-sm text-gray-300">
-                      <input
-                        type="checkbox"
-                        checked={
-                          link.is_visible
-                        }
-                        onChange={(
-                          event,
-                        ) =>
-                          updateLink(
-                            index,
-                            {
-                              is_visible:
-                                event
-                                  .target
-                                  .checked,
-                            },
-                          )
-                        }
-                      />
-                      Visible
-                    </label>
-
-                    <button
-                      type="button"
-                      aria-label={`Remove ${link.label || link.link_type}`}
-                      onClick={() =>
-                        removeLink(
-                          index,
-                        )
-                      }
-                      className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-red-300/20 bg-red-500/10 text-red-100 hover:bg-red-500/20"
-                    >
-                      <FiTrash2
-                        aria-hidden="true"
-                      />
-                    </button>
+                  <div className="grid gap-4 md:grid-cols-2">
+                    {linkFields
+                      .filter(({ key }) => key !== "label" || hasOwnText)
+                      .map((field) => (
+                        <CmsFieldInput
+                          key={field.key}
+                          field={field}
+                          value={
+                            // An older kind of link that also has its own text.
+                            link.link_type === "case_study" &&
+                            field.key === "link_type"
+                              ? "external"
+                              : link[field.key as keyof ProjectWorkspaceLink]
+                          }
+                          request={adminFetch}
+                          onChange={(value) =>
+                            updateLink(index, { [field.key]: value })
+                          }
+                        />
+                      ))}
                   </div>
-                </article>
-              ),
-            )}
-
-            {links.length === 0 && (
-              <p className="rounded-lg border border-dashed border-white/10 p-6 text-center text-sm text-gray-500">
-                No links yet.
-              </p>
-            )}
+                  <button
+                    type="button"
+                    onClick={() => removeLink(index)}
+                    aria-label={`Remove the link to ${link.url || "nowhere"}`}
+                    className={`mt-4 ${dangerClass}`}
+                  >
+                    <FiTrash2 aria-hidden="true" />
+                    Remove
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
+          <div className="mt-4 flex flex-wrap items-center gap-3">
+            <button type="button" onClick={addLink} className={buttonClass}>
+              <FiPlus aria-hidden="true" />
+              Add a link
+            </button>
+            <p className="text-sm text-gray-400">
+              Save when you are done.
+            </p>
           </div>
         </section>
       )}
-      {tab ===
-  "media" && (
-  <ProjectMediaManager
-    projectId={
-      project.id
-    }
-    initialMedia={
-      initialMedia
-    }
-    sections={
-      initialSections
-    }
-    onCountChange={
-      setMediaCountValue
-    }
-  />
-      )}
 
-      {tab ===
-        "case_study" && (
-        <ProjectCaseStudyEditor
-          projectId={
-            project.id
-          }
-          initialSections={
-            initialSections
-          }
-          sectionDefinitions={
-            sectionDefinitions
-          }
+      {/* Both stay open, so that a text begun there is still there later. */}
+      <div hidden={tab !== "media"}>
+        <ProjectMediaManager
+          projectId={project.id}
+          media={media}
+          sections={sections}
+          onChange={setMedia}
         />
-      )}
+      </div>
+      <div hidden={tab !== "case_study"}>
+        <ProjectCaseStudyEditor
+          projectId={project.id}
+          sections={sections}
+          onChange={setSections}
+        />
+      </div>
 
       {tab === "seo" && (
         <div className="mt-5 grid gap-5">
@@ -2021,11 +1420,8 @@ export function ProjectWorkspace({
             </h2>
 
             <p className="mt-2 max-w-3xl text-sm leading-6 text-gray-400">
-              Keep this factual
-              and concise. It will
-              later feed structured
-              data and AI discovery
-              surfaces.
+              The site does not use it yet. Search engines and AI assistants
+              read the summary and the sections of the project.
             </p>
 
             <textarea
@@ -2082,282 +1478,104 @@ export function ProjectWorkspace({
         </div>
       )}
 
-      {tab ===
-        "publishing" && (
+      {tab === "publishing" && (
         <div className="mt-5 grid gap-5 lg:grid-cols-2">
           <section className={cardClass}>
             <h2 className="text-xl font-semibold text-white">
-              Publication state
+              Who can see it
             </h2>
-
             <label className="mt-5 grid gap-2 text-sm text-gray-300">
-              <span>
-                State
-              </span>
-
+              State
               <select
-                value={
-                  draft.status
+                value={draft.status}
+                onChange={(event) =>
+                  setWorkflowState(event.target.value as ProjectWorkspaceStatus)
                 }
-                onChange={(
-                  event,
-                ) =>
-                  setWorkflowState(
-                    event
-                      .target
-                      .value as
-                      ProjectWorkspaceStatus,
-                  )
-                }
-                className={
-                  inputClass
-                }
+                className={inputClass}
               >
-                <option value="draft">
-                  Draft
-                </option>
-
+                <option value="draft">Draft, only you see it</option>
                 <option value="preparation">
-                  Preparation
+                  In preparation, only you see it
                 </option>
-
-                <option value="published">
-                  Published
-                </option>
-
-                <option value="archived">
-                  Archived
-                </option>
+                <option value="published">Online, everybody sees it</option>
+                <option value="archived">Archived</option>
               </select>
             </label>
-            <div className="mt-5 rounded-lg border border-cyan-300/15 bg-cyan-300/5 p-4">
-              <h3 className="text-sm font-semibold text-cyan-100">
-                Recommendation readiness
-              </h3>
-
-              <p className="mt-2 text-xs leading-5 text-gray-400">
-                Published projects need enough domain metadata
-                to enter dynamic recommendations without
-                project-specific code.
-              </p>
-
-              <div className="mt-4 grid gap-3 text-sm">
-                <div className="flex items-center justify-between gap-4">
-                  <span className="text-gray-300">
-                    Project type
-                  </span>
-                  <span
-                    className={
-                      recommendationHasType
-                        ? "text-emerald-200"
-                        : "text-red-200"
-                    }
-                  >
-                    {recommendationHasType
-                      ? "Ready"
-                      : "Required"}
-                  </span>
-                </div>
-
-                <div className="flex items-center justify-between gap-4">
-                  <span className="text-gray-300">
-                    Domain tags
-                  </span>
-                  <span
-                    className={
-                      recommendationHasTags
-                        ? "text-emerald-200"
-                        : "text-red-200"
-                    }
-                  >
-                    {recommendationHasTags
-                      ? "Ready"
-                      : "Required"}
-                  </span>
-                </div>
-
-                <div className="flex items-center justify-between gap-4">
-                  <span className="text-gray-300">
-                    Tools / technologies
-                  </span>
-                  <span
-                    className={
-                      recommendationHasTools
-                        ? "text-emerald-200"
-                        : "text-amber-200"
-                    }
-                  >
-                    {recommendationHasTools
-                      ? "Ready"
-                      : "Recommended"}
-                  </span>
-                </div>
-              </div>
-
-              {draft.status === "published" &&
-                !recommendationPublishReady && (
-                  <p className="mt-4 rounded-md border border-red-300/20 bg-red-400/10 p-3 text-xs leading-5 text-red-100">
-                    Publishing is blocked until a project type
-                    and at least one domain tag are provided.
-                  </p>
-                )}
-            </div>
-            <div className="mt-5 rounded-lg border border-white/10 bg-black/10 p-4 text-sm text-gray-300">
-              <p>
-                Public flag:{" "}
-                <strong className="text-white">
-                  {draft.published
-                    ? "ON"
-                    : "OFF"}
-                </strong>
-              </p>
-
-              <p className="mt-2">
-                Published at:{" "}
-                {project.published_at ||
-                  "Never"}
-              </p>
-
-              <p className="mt-2">
-                Archived at:{" "}
-                {project.archived_at ||
-                  "No"}
-              </p>
-
-              <p className="mt-2">
-                Deletion lifecycle:{" "}
-                {project.deletion_status}
-              </p>
-            </div>
+            <p className="mt-4 text-sm leading-6 text-gray-400">
+              Save after you have changed the state.
+            </p>
           </section>
 
           <section className={cardClass}>
             <h2 className="text-xl font-semibold text-white">
-              Placement
+              Before it goes online
             </h2>
+            {completeness.publishable ? (
+              <p className="mt-4 text-sm leading-6 text-emerald-200">
+                {project.status === "published"
+                  ? "Everything is there, and the project is online."
+                  : "Everything is there. Choose Online and save."}
+              </p>
+            ) : (
+              <ul className="mt-4 list-disc space-y-1 pl-5 text-sm leading-6 text-amber-100">
+                {completeness.blockingIssues.map((issue) => (
+                  <li key={issue}>{issue}</li>
+                ))}
+              </ul>
+            )}
+            {completeness.warnings.length > 0 ? (
+              <>
+                <h3 className="mt-5 text-sm font-medium text-white">
+                  It would also help to
+                </h3>
+                <ul className="mt-2 list-disc space-y-1 pl-5 text-sm leading-6 text-gray-300">
+                  {completeness.warnings.map((warning) => (
+                    <li key={warning}>{warning}</li>
+                  ))}
+                </ul>
+              </>
+            ) : null}
+          </section>
 
-            <div className="mt-5 grid gap-4">
-              <label className="flex min-h-11 items-center gap-3 text-sm text-gray-300">
-                <input
-                  type="checkbox"
-                  checked={
-                    draft.featured
-                  }
-                  disabled={
-                    draft.status ===
-                    "archived"
-                  }
-                  onChange={(
-                    event,
-                  ) =>
-                    setField(
-                      "featured",
-                      event
-                        .target
-                        .checked,
-                    )
-                  }
-                />
-
-                Featured project
-              </label>
-
-              <label className="grid gap-2 text-sm text-gray-300">
-                <span>
-                  Projects page
-                  order
-                </span>
-
-                <input
-                  type="number"
-                  value={
-                    draft.projects_page_order
-                  }
-                  onChange={(
-                    event,
-                  ) =>
-                    setField(
-                      "projects_page_order",
-                      Number(
-                        event
-                          .target
-                          .value,
-                      ),
-                    )
-                  }
-                  className={
-                    inputClass
-                  }
-                />
-              </label>
-
-              <label className="grid gap-2 text-sm text-gray-300">
-                <span>
-                  Homepage
-                  featured order
-                </span>
-
-                <input
-                  type="number"
-                  value={
-                    draft.home_featured_order ??
-                    ""
-                  }
-                  onChange={(
-                    event,
-                  ) =>
-                    setField(
-                      "home_featured_order",
-                      event
-                        .target
-                        .value ===
-                        ""
-                        ? null
-                        : Number(
-                            event
-                              .target
-                              .value,
-                          ),
-                    )
-                  }
-                  className={
-                    inputClass
-                  }
-                />
-              </label>
-
-              <label className="grid gap-2 text-sm text-gray-300">
-                <span>
-                  Internal sort
-                  order
-                </span>
-
-                <input
-                  type="number"
-                  value={
-                    draft.sort_order
-                  }
-                  onChange={(
-                    event,
-                  ) =>
-                    setField(
-                      "sort_order",
-                      Number(
-                        event
-                          .target
-                          .value,
-                      ),
-                    )
-                  }
-                  className={
-                    inputClass
-                  }
-                />
-              </label>
+          <details className={`${cardClass} lg:col-span-2`}>
+            <summary className="cursor-pointer text-sm font-medium text-gray-300">
+              Order numbers
+            </summary>
+            <p className="mt-4 max-w-3xl text-sm leading-6 text-gray-400">
+              The order of the Projects page is easier to change in the Project
+              Hub, with the arrows. The featured ones only appear on pages with
+              a block of featured projects.
+            </p>
+            <div className="mt-5 grid gap-4 md:grid-cols-2">
+              <CmsFieldInput
+                field={pageOrderField}
+                value={draft.projects_page_order}
+                request={adminFetch}
+                onChange={(value) =>
+                  setField("projects_page_order", Number(value))
+                }
+              />
+              <CmsFieldInput
+                field={featuredOrderField}
+                value={draft.home_featured_order ?? ""}
+                request={adminFetch}
+                onChange={(value) =>
+                  setField("home_featured_order", Number(value))
+                }
+              />
+              <CmsFieldInput
+                field={{
+                  ...featuredField,
+                  readOnly: draft.status === "archived",
+                }}
+                value={draft.featured}
+                request={adminFetch}
+                onChange={(value) => setField("featured", value === true)}
+              />
             </div>
-                    </section>
+          </details>
 
-          <section className="rounded-xl border border-red-400/30 bg-red-500/5 p-5 lg:col-span-2">
+        <section className="rounded-xl border border-red-400/30 bg-red-500/5 p-5 lg:col-span-2">
             <p className="text-xs font-semibold uppercase tracking-[0.2em] text-red-200">
               Danger Zone
             </p>
@@ -2606,38 +1824,30 @@ export function ProjectWorkspace({
           </section>
         </div>
       )}
-      <div className="sticky bottom-4 mt-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#100b24]/95 p-4 shadow-2xl backdrop-blur">
-        <p
-          aria-live="polite"
-          className="text-sm text-cyan-100"
-        >
-          {status ||
-            (dirty
-              ? "Unsaved changes."
-              : "All changes saved.")}
-        </p>
-
-        <button
-  type="button"
-  onClick={() =>
-    void save()
-  }
-    disabled={
-    saving ||
-    deletingProject ||
-    !dirty
-  }
-  className="button-primary inline-flex min-h-11 items-center gap-2 rounded-lg px-5 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
->
-          <FiSave
-            aria-hidden="true"
-          />
-
-          {saving
-            ? "Saving..."
-            : "Save changes"}
-        </button>
-      </div>
+      {/* Texts and pictures have their own buttons. */}
+      {dirty || !["media", "case_study"].includes(tab) ? (
+        <div className="sticky bottom-4 mt-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#100b24]/95 p-4 shadow-2xl backdrop-blur">
+          <p aria-live="polite" className="text-sm text-cyan-100">
+            {dirty
+              ? status ||
+                (isMissingSomething
+                  ? "Something is still missing. See the list under Publishing."
+                  : "You have unsaved changes.")
+              : project.published
+                ? "Everything is saved. The site shows changes in a few seconds."
+                : "Everything is saved. The project is not on the site yet."}
+          </p>
+          <button
+            type="button"
+            onClick={() => void save()}
+            disabled={cannotSave}
+            className={mainButtonClass}
+          >
+            <FiSave aria-hidden="true" />
+            {saving ? "Saving..." : "Save"}
+          </button>
+        </div>
+      ) : null}
     </div>
   );
 }

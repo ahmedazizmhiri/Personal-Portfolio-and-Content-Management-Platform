@@ -2,6 +2,7 @@ import { z } from "zod";
 import {
   assetUrlSchema,
   externalUrlSchema,
+  optionalScene,
 } from "@/lib/security/validation";
 
 export const projectSlugSchema =
@@ -132,6 +133,8 @@ export const projectWorkspaceValuesSchema = z
 
     type: optionalText(500),
 
+    scene: optionalScene,
+
     summary: optionalText(5000),
 
     description: optionalText(20000),
@@ -217,7 +220,7 @@ export const projectWorkspaceValuesSchema = z
         code: "custom",
         path: ["type"],
         message:
-          "Add a project type before publishing.",
+          "Write the type of the project, under Overview.",
       });
     }
 
@@ -229,7 +232,7 @@ export const projectWorkspaceValuesSchema = z
         code: "custom",
         path: ["tags"],
         message:
-          "Add at least one domain tag before publishing.",
+          "Write at least one topic, under Overview.",
       });
     }
     if (

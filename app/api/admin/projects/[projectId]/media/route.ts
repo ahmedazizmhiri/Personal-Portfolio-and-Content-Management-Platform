@@ -24,6 +24,7 @@ import {
 } from "@/lib/projects/project-media-validation";
 
 import { createFirebaseAdminClient } from "@/lib/firebase/admin";
+import { fieldIssue } from "@/lib/security/validation";
 
 export const dynamic =
   "force-dynamic";
@@ -254,15 +255,7 @@ const executeMutation =
       if (
         !parsed.success
       ) {
-        return jsonError(
-          parsed.error
-            .issues[0]
-            ?.message ??
-            "Invalid media data.",
-
-          400,
-          "validation_error",
-        );
+        return jsonError(fieldIssue(parsed.error), 400, "validation_error");
       }
 
       values =
@@ -281,15 +274,7 @@ const executeMutation =
       if (
         !parsed.success
       ) {
-        return jsonError(
-          parsed.error
-            .issues[0]
-            ?.message ??
-            "Invalid media data.",
-
-          400,
-          "validation_error",
-        );
+        return jsonError(fieldIssue(parsed.error), 400, "validation_error");
       }
 
       mediaId =

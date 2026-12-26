@@ -23,6 +23,7 @@ import {
 import { getProjectWorkspaceProject } from "@/lib/projects/project-workspace-data";
 
 import { createFirebaseAdminClient } from "@/lib/firebase/admin";
+import { fieldIssue } from "@/lib/security/validation";
 
 export const dynamic = "force-dynamic";
 
@@ -55,7 +56,7 @@ const mutationErrorResponse = (
 
     case "CMS05":
       return jsonError(
-        "This project does not satisfy the publication requirements.",
+        "Something is still missing. The list under Publishing says what.",
         409,
         "project_incomplete",
       );
@@ -212,14 +213,7 @@ export async function PATCH(
       .safeParse(body);
 
   if (!parsed.success) {
-    return jsonError(
-      parsed.error.issues[0]
-        ?.message ??
-        "Invalid project data.",
-
-      400,
-      "validation_error",
-    );
+    return jsonError(fieldIssue(parsed.error), 400, "validation_error");
   }
 
   const firebase =

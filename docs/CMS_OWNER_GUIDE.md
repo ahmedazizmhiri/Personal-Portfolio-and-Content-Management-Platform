@@ -1,78 +1,97 @@
-# CMS Owner Guide
+# Keeping the site up to date
 
-Use `/admin` after signing in and completing MFA. For normal work, start with
-**Page Builder** or **Project Builder**. **Advanced data tables** are a fallback
-for exceptional maintenance.
+Everything visitors read is changed at `/admin`. Sign in with your password and
+the code of your authenticator app. **Overview** has a button for each usual
+job, and the menu below **On the site** opens every list.
 
-## Edit a page
+## The first time after the new design
 
-1. Open **Page Builder** and choose the page by name.
-2. Review **Page settings**, **SEO & social preview**, and **Navigation**.
-3. Select **Edit page settings**, make the change, and save.
-4. Check the publication checklist before enabling **Published**.
+**Overview** offers **Use the short texts**. One click gives every page the short
+texts that came with the design and puts the chapters of the story into the CMS.
+Dates, links, pictures and files stay. Sections that are no longer needed are
+archived, and the long texts remain in the history of each entry. **Keep my
+texts** leaves everything as it is. The offer then disappears.
 
-Canonical paths and stable keys are read-only. This prevents an accidental CMS
-edit from breaking a route or its revision history.
+## What works the same everywhere
 
-## Add, reorder, hide, or archive a block
+- **Save** puts the change on the site a few seconds later. If a text is too
+  long or something is missing, the form says so and nothing changes.
+- The **arrows** change the order. The site uses the same order.
+- **Hide** takes an entry off the site and keeps it. **Show** brings it back.
+- The bin deletes an entry for good. A project is archived first, and only an
+  archived project can be deleted.
+- **See it on the site** opens the page that shows the list.
+- Fields under **Not shown in the present design** are kept, but visitors do
+  not see them.
 
-1. Choose the page in **Page Builder**, then select **Add block**.
-2. Choose a controlled block type and layout. Read the short help and example
-   shown below the form, add only meaningful content, and save.
-3. Use **Move up** or **Move down** in the ordered block list.
-4. Use **Hide** for a reversible public-site change.
-5. Use **Duplicate** to copy a block and its supporting items, then review it.
-   If the request is interrupted, select **Duplicate** again: the builder
-   safely reuses the pending request instead of creating a second copy.
-6. Use **Archive** only when the block should leave the active builder.
+## The story on the home page
 
-For card, statistic, and gallery content, use **Add supporting item** directly
-beneath the parent block. Existing items can be edited, hidden, or removed
-there, without opening **Advanced data tables**. Add useful image alt text.
+The first time, open **Home story** and choose **Copy the story to edit it**.
+From then on every chapter is yours.
 
-## Edit a project
+- **Add a chapter** asks for a world, a name on the route, a title and a text.
+  The link is optional. The counters show what fits on a phone.
+- **The open sky** suits a chapter without a place.
+- The arrows change the order of the flight. The Earth is always last.
+- With the last chapter deleted, the site tells the story of the design again.
 
-1. Open **Project Builder** and choose the project by title.
-2. Select **Edit project** for its summary, tools, status, images, and SEO.
-3. Add or edit concise sections under **Ordered sections**, then manage their
-   label-and-value evidence with **Add fact**.
-4. Use **Project media** to add, edit, hide, or remove an accessible screenshot
-   or supporting document.
-5. Resolve publication blockers. Keep incomplete work unpublished or in
-   `preparation`; never fill factual gaps with assumed outcomes.
+**Home intro** has the sentence below your name, the button that starts the
+flight and the two links at its end. Your job title is in **Personal info**.
 
-## Upload media
+## A new project
 
-1. Open **Media Library** or use the media picker in a form.
-2. Choose the correct bucket and an allowed image, PDF, or DOCX file.
-3. Add descriptive alt text for informative images.
-4. Save the content entry before leaving the form.
+1. **Project Hub**, then **Add a project**. Fill in the title, summary, type and
+   topics, choose a world, and save. It is a draft that only you can see.
+2. **Edit** opens its workspace. Write the page under **Case Study**: one
+   section for each part, with facts below it when there are figures.
+3. **Links** and **Media** are optional.
+4. **Publishing** lists what is still missing. When the list is empty, choose
+   **Online, everybody sees it** and save.
 
-Uploaded files retain their validation and deletion lifecycle. Do not paste raw
-Storage URLs or HTML into content fields.
+**Overview** in the workspace changes the title, texts, topics and world later.
+A new address keeps the old links working.
 
-## Preview and publish
+## Jobs, studies, certificates, skills and CVs
 
-1. Save the entry. For already published content, select **Preview published
-   page/project** to open the current public result in a separate tab.
-2. Check desktop and mobile layout, links, image descriptions, and factual copy.
-3. For unpublished work, review the builder copy and checklist first; the CMS
-   never exposes a private draft through a public preview URL.
-4. Resolve all blockers and warnings, publish only the intended entry, then use
-   the preview link for the final public check.
+Open the list, then **Add** or **Edit**. Dates are a month and a year, as on
+LinkedIn. **Present** stands for a job you still have.
 
-## Restore a revision
+- **Work experience:** in the role, what comes after the line `|` is shown
+  smaller. Write one task per line under **What you did**.
+- **Skills:** choose a group, or type the name of a new one.
+- **CV files:** **Edit**, then **Upload new** for the PDF and the Word file.
+  When the file is already stored, use **Choose existing**.
 
-1. Edit the affected entry and open **Revision history** below the form.
-2. Review the timestamp and previous values.
-3. Restore the intended revision, then preview the canonical public page.
-4. Recheck the publication checklist before leaving the entry published.
+## Pages
 
-## How a change reaches the site
+**Page Builder** has the title, menu name, search texts and 3D world of every
+page (**Edit page settings**) and the blocks it consists of. A block of the kind
+*Work experience* or *Education list* shows its list, so new entries appear by
+themselves.
 
-- Each CMS collection is read from Firestore once and kept in the site's cache. Saving an entry refreshes only the collection you edited, and the public pages follow within a few seconds.
-- Hiding, archiving or deleting something removes it from the site immediately.
-- If Firestore does not answer (for example when the free daily read limit is reached), visitors keep seeing the last good version of every page. The site tries again every few minutes.
-- A deployment made while Firestore is unavailable starts from `data/content-snapshot.ts`, then switches to the CMS content by itself.
-- The free plan allows 50,000 document reads per day and resets at midnight Pacific time. Visits to the site no longer count towards it; only CMS work does.
+- Addresses of pages cannot be changed, so links never break.
+- **Social preview image** can stay empty: the site has 3D pictures of its own.
+- **Duplicate** copies a block with everything in it. If the connection fails,
+  choose it again: no second copy is made.
 
+## Pictures and files
+
+**Media Library** holds everything that was uploaded. Pictures may be JPG, PNG
+or WebP, and CVs PDF or DOCX. Say what a picture shows, for people who cannot see
+it.
+
+## Going back
+
+Below every form, **Revision history** lists the earlier versions. Open one and
+choose **Go back to the version before**.
+
+## How a change reaches visitors
+
+- Each list is read from Firestore once and kept in the site's cache. Saving
+  refreshes only the lists you changed.
+- If Firestore does not answer, for example when the free daily limit is
+  reached, visitors keep seeing the last good version of every page.
+- A deployment made while Firestore is unavailable starts from
+  `data/content-snapshot.ts` and changes to the CMS content by itself.
+- The free plan allows 50,000 reads a day and starts again at midnight Pacific
+  time. Visits do not count towards it, only work in the back office.

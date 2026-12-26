@@ -4,7 +4,9 @@ import { createHash, randomUUID } from "node:crypto";
 import { firestore } from "./core";
 import { collectionNames, defaultsFor, loadCollection, rowKey, type Row, type DataResult } from "./database";
 import { getProjectCompleteness } from "@/lib/content-completeness";
+import { DESIGN_TEXTS_KEY, designTextChanges } from "@/lib/design-texts";
 import { cmsUploadReferences, parsePublicStorageReference } from "@/lib/security/upload-lifecycle";
+import { isOrderedCmsTable, orderedLists } from "@/lib/cms-columns";
 import { isEditableCmsTable } from "@/lib/security/validation";
 
 export type ContentState = Record<string, Row[]>;
@@ -13,16 +15,17 @@ const stamp = (previous?: Row) => new Date(Math.max(Date.now(), Date.parse(previ
 const contentCollections = collectionNames.filter((name) => !["contact_messages", "admin_audit_logs", "admin_remembered_devices", "admin_security_preferences", "cms_content_revisions"].includes(name));
 // A save reads every collection its rules depend on inside one transaction, so
 // each kind of edit loads only the group it can affect.
-const standaloneTables = new Set(["profile", "hero", "about", "skills", "experience", "education", "certifications", "resumes", "social_links", "volunteering"]);
+const standaloneTables = new Set(["profile", "hero", "story_chapters", "about", "skills", "experience", "education", "certifications", "resumes", "social_links", "volunteering"]);
 const pageTables = new Set(["pages", "page_sections", "page_section_items"]);
 const projectScopeCollections = contentCollections.filter((name) => !standaloneTables.has(name) && name !== "site_settings");
 type MutationScope = "standalone" | "pages" | "projects";
 const mutationScope = (name: string, args: Row): MutationScope => {
-  if (name === "mutate_cms_content" && standaloneTables.has(args.p_table)) return "standalone";
-  if (["mutate_cms_content", "mutate_cms_builder_action"].includes(name) && pageTables.has(args.p_table)) return "pages";
+  if (["mutate_cms_content", "reorder_cms_list", "start_home_story"].includes(name) && standaloneTables.has(args.p_table)) return "standalone";
+  if (["mutate_cms_content", "mutate_cms_builder_action", "reorder_cms_list"].includes(name) && pageTables.has(args.p_table)) return "pages";
   return "projects";
 };
 export const collectionsForMutation = (name: string, args: Row): readonly string[] => {
+  if (name === "use_design_texts") return contentCollections;
   switch (mutationScope(name, args)) {
     case "standalone": return ["admins", args.p_table, "uploads"];
     // Page links may only point to published projects, so their slugs are needed.
@@ -232,12 +235,40 @@ export const applyContentMutation = (state: ContentState, name: string, args: Ro
     } else fail("CMS07", "cms_invalid_builder_action");
     response = { action: args.p_action, table, idempotencyKey: args.p_action === "duplicate" ? args.p_idempotency_key : null, replayed: false, rows: mutations.filter((item) => item.row && state[table].some((row) => row.id === item.row.id)).map((item) => item.row), children, childTable: args.p_action === "duplicate" ? childTable : null, revisionRecorded: true, revisionIds: mutations.map((item) => item.revisionId), requestIds: mutations.map((item) => item.requestId) };
     if (args.p_action === "duplicate") (state.cms_builder_action_requests ??= []).push({ id: randomUUID(), actor_user_id: actor, idempotency_key: args.p_idempotency_key, fingerprint: identity, response_payload: response, created_at: stamp() });
+  } else if (name === "reorder_cms_list") {
+    const table = String(args.p_table);
+    if (!isOrderedCmsTable(table)) return fail("CMS07", "cms_list_without_order");
+    const { column, parent } = orderedLists[table], ids = args.p_ids as string[];
+    const owner = parent && find(state, table, ids[0])?.[parent];
+    // Archived entries have no place among the others.
+    const isArchived = (row: Row) => row.is_archived === true || (table === "projects" && row.status === "archived");
+    const listed = (state[table] ?? []).filter((row) => !isArchived(row) && (!parent || row[parent] === owner));
+    if (new Set(ids).size !== listed.length || ids.length !== listed.length || listed.some((row) => !ids.includes(row.id))) fail("CMS02", "cms_list_changed");
+    const mutations = ids.flatMap((id, index) => {
+      const row = find(state, table, id)!;
+      return row[column] === index * 10 ? [] : [mutate(table, "update", id, row.updated_at, { [column]: index * 10 })];
+    });
+    response = { table, rows: mutations.map((item) => item.row), revisionIds: mutations.map((item) => item.revisionId) };
+  } else if (name === "start_home_story") {
+    if ((state.story_chapters ?? []).length > 0) fail("CMS02", "cms_story_started");
+    const mutations = (args.p_chapters as Row[]).map((values) => mutate("story_chapters", "create", null, null, values));
+    response = { table: "story_chapters", rows: mutations.map((item) => item.row), revisionIds: mutations.map((item) => item.revisionId) };
+  } else if (name === "use_design_texts") {
+    if (find(state, "site_settings", DESIGN_TEXTS_KEY)) fail("CMS02", "cms_design_texts_decided");
+    const changes = designTextChanges(state).filter(({ table }) => (args.p_tables as string[]).includes(table));
+    const mutations = changes.map(({ table, id, values }) => id
+      ? mutate(table, "update", id, find(state, table, id)!.updated_at, values)
+      : mutate(table, "create", null, null, values));
+    if (args.p_decision) replace(state, "site_settings", { id: DESIGN_TEXTS_KEY, key: DESIGN_TEXTS_KEY, value: { public: false, decision: args.p_decision }, created_at: stamp(), updated_at: stamp() });
+    response = { changed: mutations.length, tables: [...new Set(changes.map(({ table }) => table)), ...(args.p_decision ? ["site_settings"] : [])], revisionIds: mutations.map((item) => item.revisionId) };
   } else if (name === "mutate_project_workspace") {
     const previous = lock(find(state, "projects", args.p_project_id), args.p_expected_updated_at);
     const links: Row[] = (args.p_links as Row[]).map((link) => ({ ...defaultsFor("project_links"), ...link, id: randomUUID(), project_id: previous.id }));
     state.project_links = [...(state.project_links ?? []).filter((row) => row.project_id !== previous.id), ...links];
     const linkUrl = (type: string) => links.find((link) => link.link_type === type && link.is_visible)?.url ?? "";
-    const result = mutate("projects", "update", previous.id, args.p_expected_updated_at, { ...args.p_values, github_url: linkUrl("github"), linkedin_url: linkUrl("linkedin"), demo_url: linkUrl("demo"), case_study_url: linkUrl("case_study"), published_at: args.p_values.published ? previous.published_at ?? stamp() : previous.published_at, archived_at: args.p_values.status === "archived" ? previous.archived_at ?? stamp() : null });
+    // The site has its own words for the first three kinds. The others bring theirs.
+    const extraLinks = links.filter((link) => link.is_visible && !["demo", "github", "linkedin"].includes(link.link_type)).map(({ label, url }) => ({ label, url }));
+    const result = mutate("projects", "update", previous.id, args.p_expected_updated_at, { ...args.p_values, github_url: linkUrl("github"), linkedin_url: linkUrl("linkedin"), demo_url: linkUrl("demo"), case_study_url: linkUrl("case_study"), extra_links: extraLinks, published_at: args.p_values.published ? previous.published_at ?? stamp() : previous.published_at, archived_at: args.p_values.status === "archived" ? previous.archived_at ?? stamp() : null });
     response = { project: result.row, links, previouslyPublished: previous.published === true, revisionRecorded: true, revisionId: result.revisionId, requestId: result.requestId };
   } else if (name === "mutate_project_media") {
     const project = find(state, "projects", args.p_project_id);

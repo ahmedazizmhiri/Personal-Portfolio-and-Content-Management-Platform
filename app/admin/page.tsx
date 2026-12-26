@@ -2,6 +2,8 @@ export const dynamic = "force-dynamic";
 
 import { AdminDashboard } from "@/components/admin/admin-dashboard";
 import { getAdminContentSnapshot } from "@/lib/cms";
+import { offersDesignTexts } from "@/lib/design-texts";
+import type { Row } from "@/lib/firebase/database";
 import { requireAdminPage } from "@/lib/security/admin-auth";
 
 export default async function AdminPage() {
@@ -13,6 +15,7 @@ export default async function AdminPage() {
       <AdminDashboard
         content={content}
         email={admin.user.email ?? undefined}
+        offersDesignTexts={offersDesignTexts(content as Record<string, Row[]>)}
       />
     </main>
   );

@@ -239,7 +239,7 @@ export async function POST(request: Request) {
   }
   if (duplicate.data) {
     return jsonError(
-      "An identical file is already stored.",
+      "This file is already stored. Take it with Choose existing.",
       409,
       "duplicate_upload",
     );
