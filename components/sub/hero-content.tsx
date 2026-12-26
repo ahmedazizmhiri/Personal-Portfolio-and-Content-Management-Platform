@@ -162,15 +162,15 @@ export const HeroContent = ({
           aria-hidden="true"
         >
           <Image
-            src="/hero-bg.svg"
+            src={profile.avatarPath || "/profile/avatar.png"}
             alt=""
             height={650}
             width={650}
             preload
             fetchPriority="high"
-            sizes="(min-width: 1024px) 576px, (min-width: 640px) 560px, calc(100vw - 48px)"
+            sizes="(min-width: 640px) 440px, calc(100vw - 48px)"
             draggable={false}
-            className="h-auto w-full max-w-[650px] select-none"
+            className="h-auto w-full max-w-[440px] select-none"
           />
         </div>
       ) : null}

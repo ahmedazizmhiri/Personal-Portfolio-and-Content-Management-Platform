@@ -1,11 +1,17 @@
-import { unstable_cache } from "next/cache";
 import { cache } from "react";
 
-import { fallbackPortfolioContent, primaryNavigation } from "@/data/fallback-portfolio";
+import { contentSnapshot } from "@/data/content-snapshot";
+import { primaryNavigation } from "@/data/navigation";
 import {
   normalizeCmsBlockType,
   normalizeCmsLayoutVariant,
 } from "@/lib/cms-block-registry";
+import {
+  isProductionBuild,
+  isServingLastGoodCopy,
+  readAdminCollection,
+  requestEarlyRefresh,
+} from "@/lib/cms-cache";
 import { cmsSelectColumns } from "@/lib/cms-columns";
 import { hasMeaningfulProjectSection } from "@/lib/content-completeness";
 import type {
@@ -27,9 +33,8 @@ import type {
 } from "@/lib/cms-types";
 import { createVolunteeringFooterLink } from "@/lib/navigation";
 import { isPublicResume } from "@/lib/resume-policy";
-import { createProfileSocialLinkFallback } from "@/lib/social-links";
-import { createFirebaseAdminClient } from "@/lib/firebase/admin";
 import { isFirebaseAdminConfigured, isFirebaseConfigured } from "@/lib/firebase/config";
+import { createDataClient, loadCollection } from "@/lib/firebase/database";
 import { createFirebasePublicClient } from "@/lib/firebase/server";
 import {
   type EditableCmsTable,
@@ -78,8 +83,6 @@ const publicTables: CmsTableName[] = [
   "page_section_items",
   "volunteering",
 ];
-
-const PUBLIC_REVALIDATE_SECONDS = 60;
 
 const publicColumns = {
   profile:
@@ -145,6 +148,19 @@ type PublicQueryResult = {
 };
 
 type QueryLike = PromiseLike<{ data: unknown; error: unknown }>;
+
+type PublicClient = Pick<ReturnType<typeof createDataClient>, "from">;
+
+/**
+ * Published content could not be read and no earlier copy is cached. Throwing
+ * keeps the last generated page online instead of replacing it with a poorer one.
+ */
+export class PublishedContentUnavailableError extends Error {
+  constructor() {
+    super("Published content is temporarily unavailable.");
+    this.name = "PublishedContentUnavailableError";
+  }
+}
 
 const isPublicCmsResumeRow = (row: CmsRow) =>
   isPublicResume({
@@ -377,15 +393,6 @@ const emptyPublishedContent = (): PortfolioContent => ({
   pages: [],
   volunteering: [],
   navLinks: primaryNavigation,
-  delivery: {
-    source: "cms",
-    profile: "ok",
-    pages: "ok",
-    presentation: "ok",
-    projects: "ok",
-    career: "ok",
-    secondary: "ok",
-  },
 });
 
 const readPublicRows = async (
@@ -407,44 +414,72 @@ const readPublicRows = async (
 
 export const readPublicCmsRows = readPublicRows;
 
-const groupStatus = (results: PublicQueryResult[]) => {
-  const successful = results.filter((result) => result.ok).length;
-  if (successful === results.length) return "ok" as const;
-  if (successful === 0) return "failed" as const;
-  return "partial" as const;
+const loadProfileRows = async (firebase: PublicClient) => {
+  return readPublicRows(
+    "CMS-PUBLIC-PROFILE-READ",
+    firebase
+      .from("profile")
+      .select(publicColumns.profile)
+      .eq("published", true)
+      .order("updated_at", { ascending: false })
+      .limit(1),
+  );
 };
 
-const loadProfileRows = unstable_cache(
-  async () => {
-    const firebase = createFirebasePublicClient();
-    return readPublicRows(
-      "CMS-PUBLIC-PROFILE-READ",
+const loadNavigationRows = async (firebase: PublicClient) => {
+  const [pages, pageSections] = await Promise.all([
+    readPublicRows(
+      "CMS-PUBLIC-NAVIGATION-READ",
       firebase
-        .from("profile")
-        .select(publicColumns.profile)
-        .eq("published", true)
-        .order("updated_at", { ascending: false })
-        .limit(1),
-    );
-  },
-  ["public-cms-profile-v2"],
-  { revalidate: PUBLIC_REVALIDATE_SECONDS, tags: ["public-cms-profile"] },
-);
+        .from("pages")
+        .select(publicColumns.pages)
+        .eq("is_published", true)
+        .order("navigation_order", { ascending: true }),
+    ),
+    readPublicRows(
+      "CMS-PUBLIC-NAVIGATION-SECTIONS-READ",
+      firebase
+        .from("page_sections")
+        .select(publicColumns.pageSections)
+        .eq("is_visible", true)
+        .eq("is_archived", false)
+        .order("display_order", { ascending: true }),
+    ),
+  ]);
 
-const loadNavigationRows = unstable_cache(
-  async () => {
-    const firebase = createFirebasePublicClient();
-    const [pages, pageSections] = await Promise.all([
+  return { pages, pageSections };
+};
+
+const loadPresentationRows = async (firebase: PublicClient) => {
+  const [hero, about, pages, pageSections, pageSectionItems] =
+    await Promise.all([
       readPublicRows(
-        "CMS-PUBLIC-NAVIGATION-READ",
+        "CMS-PUBLIC-HERO-READ",
+        firebase
+          .from("hero")
+          .select(publicColumns.hero)
+          .eq("published", true)
+          .order("updated_at", { ascending: false })
+          .limit(1),
+      ),
+      readPublicRows(
+        "CMS-PUBLIC-ABOUT-READ",
+        firebase
+          .from("about")
+          .select(publicColumns.about)
+          .eq("published", true)
+          .order("updated_at", { ascending: false })
+          .limit(1),
+      ),
+      readPublicRows(
+        "CMS-PUBLIC-PAGES-READ",
         firebase
           .from("pages")
           .select(publicColumns.pages)
-          .eq("is_published", true)
-          .order("navigation_order", { ascending: true }),
+          .eq("is_published", true),
       ),
       readPublicRows(
-        "CMS-PUBLIC-NAVIGATION-SECTIONS-READ",
+        "CMS-PUBLIC-PAGE-SECTIONS-READ",
         firebase
           .from("page_sections")
           .select(publicColumns.pageSections)
@@ -452,217 +487,143 @@ const loadNavigationRows = unstable_cache(
           .eq("is_archived", false)
           .order("display_order", { ascending: true }),
       ),
-    ]);
-
-    return { pages, pageSections };
-  },
-  ["public-cms-navigation-v2"],
-  { revalidate: PUBLIC_REVALIDATE_SECONDS, tags: ["public-cms-presentation"] },
-);
-
-const loadPresentationRows = unstable_cache(
-  async () => {
-    const firebase = createFirebasePublicClient();
-    const [hero, about, pages, pageSections, pageSectionItems] =
-      await Promise.all([
-        readPublicRows(
-          "CMS-PUBLIC-HERO-READ",
-          firebase
-            .from("hero")
-            .select(publicColumns.hero)
-            .eq("published", true)
-            .order("updated_at", { ascending: false })
-            .limit(1),
-        ),
-        readPublicRows(
-          "CMS-PUBLIC-ABOUT-READ",
-          firebase
-            .from("about")
-            .select(publicColumns.about)
-            .eq("published", true)
-            .order("updated_at", { ascending: false })
-            .limit(1),
-        ),
-        readPublicRows(
-          "CMS-PUBLIC-PAGES-READ",
-          firebase
-            .from("pages")
-            .select(publicColumns.pages)
-            .eq("is_published", true),
-        ),
-        readPublicRows(
-          "CMS-PUBLIC-PAGE-SECTIONS-READ",
-          firebase
-            .from("page_sections")
-            .select(publicColumns.pageSections)
-            .eq("is_visible", true)
-            .eq("is_archived", false)
-            .order("display_order", { ascending: true }),
-        ),
-        readPublicRows(
-          "CMS-PUBLIC-PAGE-ITEMS-READ",
-          firebase
-            .from("page_section_items")
-            .select(publicColumns.pageSectionItems)
-            .eq("is_visible", true)
-            .order("display_order", { ascending: true }),
-        ),
-      ]);
-
-    return { hero, about, pages, pageSections, pageSectionItems };
-  },
-  ["public-cms-presentation-v2"],
-  { revalidate: PUBLIC_REVALIDATE_SECONDS, tags: ["public-cms-presentation"] },
-);
-
-const loadProjectRows = unstable_cache(
-  async () => {
-    const firebase = createFirebasePublicClient();
-    const [projects, projectSections, projectSectionItems, projectMedia] =
-      await Promise.all([
-        readPublicRows(
-          "CMS-PUBLIC-PROJECTS-READ",
-          firebase
-            .from("projects")
-            .select(publicColumns.projects)
-            .eq("published", true)
-            .eq("status", "published")
-            .order("projects_page_order", { ascending: true }),
-        ),
-        readPublicRows(
-          "CMS-PUBLIC-PROJECT-SECTIONS-READ",
-          firebase
-            .from("project_sections")
-            .select(publicColumns.projectSections)
-            .eq("is_visible", true)
-            .eq("is_archived", false)
-            .order("sort_order", { ascending: true }),
-        ),
-        readPublicRows(
-          "CMS-PUBLIC-PROJECT-ITEMS-READ",
-          firebase
-            .from("project_section_items")
-            .select(publicColumns.projectSectionItems)
-            .eq("is_visible", true)
-            .order("display_order", { ascending: true }),
-        ),
-        readPublicRows(
-          "CMS-PUBLIC-PROJECT-MEDIA-READ",
-          firebase
-            .from("project_media")
-            .select(publicColumns.projectMedia)
-            .eq("is_visible", true)
-            .order("display_order", { ascending: true }),
-        ),
-      ]);
-
-    return { projects, projectSections, projectSectionItems, projectMedia };
-  },
-  ["public-cms-projects-v2"],
-  { revalidate: PUBLIC_REVALIDATE_SECONDS, tags: ["public-cms-projects"] },
-);
-
-const loadCareerRows = unstable_cache(
-  async () => {
-    const firebase = createFirebasePublicClient();
-    const [skills, experience, education] = await Promise.all([
       readPublicRows(
-        "CMS-PUBLIC-SKILLS-READ",
+        "CMS-PUBLIC-PAGE-ITEMS-READ",
         firebase
-          .from("skills")
-          .select(publicColumns.skills)
-          .eq("published", true)
-          .order("sort_order", { ascending: true }),
-      ),
-      readPublicRows(
-        "CMS-PUBLIC-EXPERIENCE-READ",
-        firebase
-          .from("experience")
-          .select(publicColumns.experience)
-          .eq("published", true)
-          .order("sort_order", { ascending: true }),
-      ),
-      readPublicRows(
-        "CMS-PUBLIC-EDUCATION-READ",
-        firebase
-          .from("education")
-          .select(publicColumns.education)
-          .eq("published", true)
-          .order("sort_order", { ascending: true }),
+          .from("page_section_items")
+          .select(publicColumns.pageSectionItems)
+          .eq("is_visible", true)
+          .order("display_order", { ascending: true }),
       ),
     ]);
 
-    return { skills, experience, education };
-  },
-  ["public-cms-career-v2"],
-  { revalidate: PUBLIC_REVALIDATE_SECONDS, tags: ["public-cms-career"] },
-);
+  return { hero, about, pages, pageSections, pageSectionItems };
+};
 
-const loadSocialLinkRows = unstable_cache(
-  async () => {
-    const firebase = createFirebasePublicClient();
-    return readPublicRows(
-      "CMS-PUBLIC-SOCIAL-LINKS-READ",
+const loadProjectRows = async (firebase: PublicClient) => {
+  const [projects, projectSections, projectSectionItems, projectMedia] =
+    await Promise.all([
+      readPublicRows(
+        "CMS-PUBLIC-PROJECTS-READ",
+        firebase
+          .from("projects")
+          .select(publicColumns.projects)
+          .eq("published", true)
+          .eq("status", "published")
+          .order("projects_page_order", { ascending: true }),
+      ),
+      readPublicRows(
+        "CMS-PUBLIC-PROJECT-SECTIONS-READ",
+        firebase
+          .from("project_sections")
+          .select(publicColumns.projectSections)
+          .eq("is_visible", true)
+          .eq("is_archived", false)
+          .order("sort_order", { ascending: true }),
+      ),
+      readPublicRows(
+        "CMS-PUBLIC-PROJECT-ITEMS-READ",
+        firebase
+          .from("project_section_items")
+          .select(publicColumns.projectSectionItems)
+          .eq("is_visible", true)
+          .order("display_order", { ascending: true }),
+      ),
+      readPublicRows(
+        "CMS-PUBLIC-PROJECT-MEDIA-READ",
+        firebase
+          .from("project_media")
+          .select(publicColumns.projectMedia)
+          .eq("is_visible", true)
+          .order("display_order", { ascending: true }),
+      ),
+    ]);
+
+  return { projects, projectSections, projectSectionItems, projectMedia };
+};
+
+const loadCareerRows = async (firebase: PublicClient) => {
+  const [skills, experience, education] = await Promise.all([
+    readPublicRows(
+      "CMS-PUBLIC-SKILLS-READ",
       firebase
-        .from("social_links")
-        .select(publicColumns.socialLinks)
+        .from("skills")
+        .select(publicColumns.skills)
         .eq("published", true)
         .order("sort_order", { ascending: true }),
-    );
-  },
-  ["public-cms-social-links-v1"],
-  {
-    revalidate: PUBLIC_REVALIDATE_SECONDS,
-    tags: ["public-cms-social-links", "public-cms-secondary"],
-  },
-);
+    ),
+    readPublicRows(
+      "CMS-PUBLIC-EXPERIENCE-READ",
+      firebase
+        .from("experience")
+        .select(publicColumns.experience)
+        .eq("published", true)
+        .order("sort_order", { ascending: true }),
+    ),
+    readPublicRows(
+      "CMS-PUBLIC-EDUCATION-READ",
+      firebase
+        .from("education")
+        .select(publicColumns.education)
+        .eq("published", true)
+        .order("sort_order", { ascending: true }),
+    ),
+  ]);
 
-const loadSecondaryRows = unstable_cache(
-  async () => {
-    const firebase = createFirebasePublicClient();
-    const [certifications, loadedResumes, socialLinks, volunteering] =
-      await Promise.all([
-        readPublicRows(
-          "CMS-PUBLIC-CERTIFICATIONS-READ",
-          firebase
-            .from("certifications")
-            .select(publicColumns.certifications)
-            .eq("published", true)
-            .order("sort_order", { ascending: true }),
-        ),
-        readPublicRows(
-          "CMS-PUBLIC-RESUMES-READ",
-          firebase
-            .from("resumes")
-            .select(publicColumns.resumes)
-            .eq("published", true)
-            .order("sort_order", { ascending: true }),
-        ),
-        loadSocialLinkRows(),
-        readPublicRows(
-          "CMS-PUBLIC-VOLUNTEERING-READ",
-          firebase
-            .from("volunteering")
-            .select(publicColumns.volunteering)
-            .eq("published", true)
-            .eq("archived", false)
-            .order("sort_order", { ascending: true }),
-        ),
-      ]);
+  return { skills, experience, education };
+};
 
-    const resumes: PublicQueryResult = {
-      ...loadedResumes,
-      rows: loadedResumes.rows.filter(isPublicCmsResumeRow),
-    };
+const loadSocialLinkRows = async (firebase: PublicClient) => {
+  return readPublicRows(
+    "CMS-PUBLIC-SOCIAL-LINKS-READ",
+    firebase
+      .from("social_links")
+      .select(publicColumns.socialLinks)
+      .eq("published", true)
+      .order("sort_order", { ascending: true }),
+  );
+};
 
-    return { certifications, resumes, socialLinks, volunteering };
-  },
-  ["public-cms-secondary-v4"],
-  { revalidate: PUBLIC_REVALIDATE_SECONDS, tags: ["public-cms-secondary"] },
-);
+const loadSecondaryRows = async (firebase: PublicClient) => {
+  const [certifications, loadedResumes, socialLinks, volunteering] =
+    await Promise.all([
+      readPublicRows(
+        "CMS-PUBLIC-CERTIFICATIONS-READ",
+        firebase
+          .from("certifications")
+          .select(publicColumns.certifications)
+          .eq("published", true)
+          .order("sort_order", { ascending: true }),
+      ),
+      readPublicRows(
+        "CMS-PUBLIC-RESUMES-READ",
+        firebase
+          .from("resumes")
+          .select(publicColumns.resumes)
+          .eq("published", true)
+          .order("sort_order", { ascending: true }),
+      ),
+      loadSocialLinkRows(firebase),
+      readPublicRows(
+        "CMS-PUBLIC-VOLUNTEERING-READ",
+        firebase
+          .from("volunteering")
+          .select(publicColumns.volunteering)
+          .eq("published", true)
+          .eq("archived", false)
+          .order("sort_order", { ascending: true }),
+      ),
+    ]);
+
+  const resumes: PublicQueryResult = {
+    ...loadedResumes,
+    rows: loadedResumes.rows.filter(isPublicCmsResumeRow),
+  };
+
+  return { certifications, resumes, socialLinks, volunteering };
+};
 
 const mapProfile = (result: PublicQueryResult): PortfolioContent["profile"] => {
-  if (!result.ok) return fallbackPortfolioContent.profile;
   const row = result.rows[0];
   if (!row) return emptyPublishedContent().profile;
 
@@ -692,11 +653,8 @@ const mapProfile = (result: PublicQueryResult): PortfolioContent["profile"] => {
 
 const mapSocialLinks = (
   result: PublicQueryResult,
-  profile: PortfolioContent["profile"],
-): PortfolioContent["socialLinks"] => {
-  if (!result.ok) return createProfileSocialLinkFallback(profile);
-
-  return sortByOrder(result.rows).map((row, index) => ({
+): PortfolioContent["socialLinks"] =>
+  sortByOrder(result.rows).map((row, index) => ({
     slug: readText(row.slug),
     label: readText(row.label),
     url: readText(row.url),
@@ -711,12 +669,10 @@ const mapSocialLinks = (
     sortOrder: Number(row.sort_order ?? index),
     published: readBoolean(row.published, true),
   }));
-};
 
 const mapHero = (
   result: PublicQueryResult,
 ): PortfolioContent["hero"] => {
-  if (!result.ok) return fallbackPortfolioContent.hero;
   const row = result.rows[0];
   if (!row) return emptyPublishedContent().hero;
 
@@ -736,7 +692,6 @@ const mapHero = (
 const mapAbout = (
   result: PublicQueryResult,
 ): PortfolioContent["about"] => {
-  if (!result.ok) return fallbackPortfolioContent.about;
   const row = result.rows[0];
   if (!row) return emptyPublishedContent().about;
 
@@ -1085,39 +1040,72 @@ const mapProjects = (
     );
 };
 
+/** One client per request, so a page reads each collection at most once. */
+const getLiveClient = cache((): PublicClient => createFirebasePublicClient());
+
+const getSnapshotClient = (): PublicClient =>
+  createDataClient(true, async (table) => contentSnapshot[table] ?? []);
+
+/**
+ * Reads the CMS. When it does not answer:
+ * - a page that already exists keeps its last good version (the error is thrown);
+ * - a new deployment, which has no earlier version, starts from the committed
+ *   content snapshot and tries the CMS again a few minutes later.
+ */
+const readPublished = async <T>(
+  load: (client: PublicClient) => Promise<T>,
+): Promise<T> => {
+  if (!isFirebaseConfigured()) return load(getSnapshotClient());
+  try {
+    const content = await load(getLiveClient());
+    if (isServingLastGoodCopy()) await requestEarlyRefresh();
+    return content;
+  } catch (error) {
+    if (!isProductionBuild()) throw error;
+    console.warn("CMS unavailable during the build; using the content snapshot.");
+    await requestEarlyRefresh();
+    return load(getSnapshotClient());
+  }
+};
+
+const assertDelivered = (results: PublicQueryResult[]) => {
+  if (results.some((result) => !result.ok)) {
+    throw new PublishedContentUnavailableError();
+  }
+};
+
+const loadChromeContent = async (
+  client: PublicClient,
+): Promise<PortfolioChromeContent> => {
+  const [profileResult, navigation, socialLinkResult] = await Promise.all([
+    loadProfileRows(client),
+    loadNavigationRows(client),
+    loadSocialLinkRows(client),
+  ]);
+  assertDelivered([
+    profileResult,
+    navigation.pages,
+    navigation.pageSections,
+    socialLinkResult,
+  ]);
+  const profile = mapProfile(profileResult);
+  return {
+    profile,
+    navLinks: mapCmsNavigation(
+      navigation.pages.rows,
+      navigation.pageSections.rows,
+    ),
+    socialLinks: mapSocialLinks(socialLinkResult),
+  };
+};
+
 const getPortfolioChromeContentImpl =
   async (): Promise<PortfolioChromeContent> => {
     if (shouldUseE2eFixture()) {
-      return {
-        profile: fallbackPortfolioContent.profile,
-        navLinks: primaryNavigation,
-        socialLinks: fallbackPortfolioContent.socialLinks,
-      };
+      const { profile, navLinks, socialLinks } = await e2eFixtureContent();
+      return { profile, navLinks, socialLinks };
     }
-    if (!isFirebaseConfigured()) {
-      return {
-        profile: fallbackPortfolioContent.profile,
-        navLinks: primaryNavigation,
-        socialLinks: fallbackPortfolioContent.socialLinks,
-      };
-    }
-
-    const [profileResult, navigation, socialLinkResult] = await Promise.all([
-      loadProfileRows(),
-      loadNavigationRows(),
-      loadSocialLinkRows(),
-    ]);
-    const profile = mapProfile(profileResult);
-    return {
-      profile,
-      navLinks: navigation.pages.ok
-        ? mapCmsNavigation(
-            navigation.pages.rows,
-            navigation.pageSections.ok ? navigation.pageSections.rows : [],
-          )
-        : primaryNavigation,
-      socialLinks: mapSocialLinks(socialLinkResult, profile),
-    };
+    return readPublished(loadChromeContent);
   };
 
 export const getPortfolioChromeContent = cache(
@@ -1127,21 +1115,10 @@ export const getPortfolioChromeContent = cache(
 const shouldUseE2eFixture = () =>
   process.env.E2E_USE_FIXTURES === "true" && process.env.VERCEL !== "1";
 
-const e2eFixtureContent = (): PortfolioContent => {
+/** Snapshot content plus one synthetic project, for isolated browser tests. */
+const e2eFixtureContent = async (): Promise<PortfolioContent> => {
   const updatedAt = "2026-07-27T00:00:00.000Z";
-  const section: ProjectSectionContent = {
-    id: "e2e-section",
-    projectSlug: "e2e-commercial-analytics-case-study",
-    title: "Decision-ready evidence",
-    body:
-      "A synthetic browser-test fixture proving that meaningful case-study content renders while title-only sections do not.",
-    bullets: ["Visible evidence survives the CMS mapping boundary."],
-    items: [],
-    media: [],
-    sortOrder: 0,
-    sectionType: "rich_text",
-    isVisible: true,
-  };
+  const content = await loadPortfolioContent(getSnapshotClient());
   const project: ProjectContent = {
     id: "e2e-project",
     slug: "e2e-commercial-analytics-case-study",
@@ -1151,104 +1128,53 @@ const e2eFixtureContent = (): PortfolioContent => {
     image: "/projects/project-placeholder-1.png",
     tags: ["Commercial Analytics", "Browser Test"],
     tools: ["Playwright"],
-    featured: true,
     status: "published",
-    group: "Featured Projects",
-    homeFeaturedOrder: 0,
-    projectsPageOrder: 0,
+    projectsPageOrder: 99,
     seoTitle: "E2E Commercial Analytics Case Study",
     seoDescription:
       "Synthetic project fixture for isolated portfolio browser tests.",
     openGraphImage: "/projects/project-placeholder-1.png",
-    sortOrder: 0,
-    sections: [section],
+    sortOrder: 99,
+    sections: [
+      {
+        id: "e2e-section",
+        projectSlug: "e2e-commercial-analytics-case-study",
+        title: "Decision-ready evidence",
+        body:
+          "A synthetic browser-test fixture proving that meaningful case-study content renders while title-only sections do not.",
+        bullets: ["Visible evidence survives the CMS mapping boundary."],
+        items: [],
+        media: [],
+        sortOrder: 0,
+        sectionType: "rich_text",
+        isVisible: true,
+      },
+    ],
     media: [],
     createdAt: updatedAt,
     updatedAt,
   };
-  const pageDefinitions = [
-    ["home", "Home", "/"],
-    ["about", "About", "/about"],
-    ["expertise", "Expertise", "/expertise"],
-    ["projects", "Projects", "/projects"],
-    ["experience", "Experience", "/experience"],
-    ["education", "Education", "/education"],
-    ["certifications", "Certifications", "/certifications"],
-    ["resume", "CV", "/resume"],
-    ["contact", "Contact", "/contact"],
-  ] as const;
-  const fixturePageSection = (
-    pageKey: (typeof pageDefinitions)[number][0],
-    title: string,
-  ): PageSectionContent => ({
-    id: `e2e-page-section-${pageKey}`,
-    pageKey,
-    sectionType: pageKey === "home" ? "hero" : "rich_text",
-    title:
-      pageKey === "home"
-        ? fallbackPortfolioContent.hero.title
-        : title,
-    subtitle: "",
-    description:
-      `Controlled ${title} content used only by isolated browser validation.`,
-    ctaLabel: "",
-    ctaHref: "",
-    secondaryCtaLabel: "",
-    secondaryCtaHref: "",
-    displayOrder: 0,
-    layoutVariant: pageKey === "home" ? "compact" : "default",
-    items: [],
-    updatedAt,
-  });
-
-  return {
-    ...fallbackPortfolioContent,
-    projects: [project],
-    projectSections: [section],
-    pages: pageDefinitions.map(([pageKey, title, slug]) => ({
-      id: `e2e-page-${pageKey}`,
-      pageKey,
-      title,
-      slug,
-      seoTitle: `${title} | Ahmed Aziz Mhiri`,
-      seoDescription:
-        `${title} page for the isolated Ahmed Aziz Mhiri portfolio browser fixture.`,
-      openGraphTitle: title,
-      openGraphDescription:
-        `${title} page for the isolated portfolio browser fixture.`,
-      openGraphImage: "/opengraph-image",
-      navigationLabel: title === "CV" ? "Resume" : title,
-      navigationOrder: 0,
-      showInNavigation: !["education", "certifications"].includes(pageKey),
-      showInFooter: true,
-      isPublished: true,
-      updatedAt,
-      sections: [fixturePageSection(pageKey, title)],
-    })),
-    delivery: {
-      source: "cms",
-      profile: "ok",
-      pages: "ok",
-      presentation: "ok",
-      projects: "ok",
-      career: "ok",
-      secondary: "ok",
-    },
-  };
+  return { ...content, projects: [...content.projects, project] };
 };
 
-const getPortfolioContentImpl = async (): Promise<PortfolioContent> => {
-  if (shouldUseE2eFixture()) return e2eFixtureContent();
-  if (!isFirebaseConfigured()) return fallbackPortfolioContent;
-
+const loadPortfolioContent = async (
+  client: PublicClient,
+): Promise<PortfolioContent> => {
   const [profileResult, presentation, projectsGroup, career, secondary] =
     await Promise.all([
-      loadProfileRows(),
-      loadPresentationRows(),
-      loadProjectRows(),
-      loadCareerRows(),
-      loadSecondaryRows(),
+      loadProfileRows(client),
+      loadPresentationRows(client),
+      loadProjectRows(client),
+      loadCareerRows(client),
+      loadSecondaryRows(client),
     ]);
+  assertDelivered([
+    profileResult,
+    ...Object.values(presentation),
+    ...Object.values(projectsGroup),
+    ...Object.values(career),
+    ...Object.values(secondary),
+  ]);
 
   const content = emptyPublishedContent();
   const profile = mapProfile(profileResult);
@@ -1303,9 +1229,6 @@ sortByOrder(career.skills.rows).forEach((row) => {
     projectsGroup.projectSectionItems.rows,
     projectsGroup.projectMedia.rows,
   );
-  const pageRegistryReadOk =
-    presentation.pages.ok && presentation.pageSections.ok;
-
   const experience: ExperienceContent[] = sortByOrder(
     career.experience.rows,
   ).map((row, index) => ({
@@ -1357,7 +1280,7 @@ sortByOrder(career.skills.rows).forEach((row) => {
     })),
     certifications,
     resumes,
-    socialLinks: mapSocialLinks(secondary.socialLinks, profile),
+    socialLinks: mapSocialLinks(secondary.socialLinks),
     pages: mapPages(
       presentation.pages.rows,
       presentation.pageSections.rows,
@@ -1384,25 +1307,17 @@ sortByOrder(career.skills.rows).forEach((row) => {
         sortOrder: Number(row.sort_order ?? index),
       }),
     ),
-    navLinks: presentation.pages.ok
-      ? mapCmsNavigation(
-          presentation.pages.rows,
-          presentation.pageSections.ok
-            ? presentation.pageSections.rows
-            : [],
-        )
-      : primaryNavigation,
-    delivery: {
-      source: "cms",
-      profile: profileResult.ok ? "ok" : "failed",
-      pages: pageRegistryReadOk ? "ok" : "failed",
-      presentation: groupStatus(Object.values(presentation)),
-      projects: groupStatus(Object.values(projectsGroup)),
-      career: groupStatus(Object.values(career)),
-      secondary: groupStatus(Object.values(secondary)),
-    },
+    navLinks: mapCmsNavigation(
+      presentation.pages.rows,
+      presentation.pageSections.rows,
+    ),
   };
 };
+
+const getPortfolioContentImpl = async (): Promise<PortfolioContent> =>
+  shouldUseE2eFixture()
+    ? e2eFixtureContent()
+    : readPublished(loadPortfolioContent);
 
 export const getPortfolioContent = cache(getPortfolioContentImpl);
 
@@ -1421,210 +1336,73 @@ export const getProjectBySlug = async (
   );
 };
 
-export const getProjectSlugRedirect =
-  cache(
-    async (
-      slug: string,
-    ): Promise<
-      string | null
-    > => {
-      const oldSlug =
-        slug.trim();
+/** Current slug of a renamed project, or null when the address is unknown. */
+export const getProjectSlugRedirect = cache(
+  async (slug: string): Promise<string | null> => {
+    const oldSlug = slug.trim();
+    if (!oldSlug || !isFirebaseConfigured()) return null;
 
-      if (
-        !oldSlug ||
-        !isFirebaseConfigured()
-      ) {
-        return null;
-      }
+    const client = getLiveClient();
+    const history = await client
+      .from("project_slug_history")
+      .select("project_id")
+      .eq("old_slug", oldSlug)
+      .limit(1);
+    if (history.error) throw new PublishedContentUnavailableError();
 
-      const firebase =
-        createFirebasePublicClient();
+    const projectId = readText(readRows(history.data)[0]?.project_id);
+    if (!projectId) return null;
 
-      const historyResult =
-        await firebase
-          .from(
-            "project_slug_history",
-          )
-          .select(
-            "project_id",
-          )
-          .eq(
-            "old_slug",
-            oldSlug,
-          )
-          .maybeSingle();
+    const project = await client
+      .from("projects")
+      .select("slug")
+      .eq("id", projectId)
+      .limit(1);
+    if (project.error) throw new PublishedContentUnavailableError();
 
-      if (
-        historyResult.error
-      ) {
-        console.warn(
-          "Project slug history lookup failed.",
-          {
-            incidentId:
-              "CMS-PUBLIC-PROJECT-SLUG-HISTORY",
-          },
-        );
+    const currentSlug = readText(readRows(project.data)[0]?.slug);
+    return currentSlug && currentSlug !== oldSlug ? currentSlug : null;
+  },
+);
 
-        return null;
-      }
+/** Personal data and file records are always read live, never cached. */
+const uncachedAdminTables: ReadonlySet<CmsTableName> = new Set([
+  "site_settings",
+  "contact_messages",
+  "uploads",
+]);
 
-      const projectId =
-        typeof historyResult
-          .data
-          ?.project_id ===
-          "string"
-          ? historyResult
-              .data
-              .project_id
-          : "";
-
-      if (!projectId) {
-        return null;
-      }
-
-      const projectResult =
-        await firebase
-          .from(
-            "projects",
-          )
-          .select(
-            "slug",
-          )
-          .eq(
-            "id",
-            projectId,
-          )
-          .eq(
-            "published",
-            true,
-          )
-          .eq(
-            "status",
-            "published",
-          )
-          .eq(
-            "deletion_status",
-            "active",
-          )
-          .maybeSingle();
-
-      if (
-        projectResult.error
-      ) {
-        console.warn(
-          "Canonical project slug lookup failed.",
-          {
-            incidentId:
-              "CMS-PUBLIC-PROJECT-SLUG-TARGET",
-          },
-        );
-
-        return null;
-      }
-
-      const canonicalSlug =
-        readText(
-          projectResult
-            .data
-            ?.slug,
-        );
-
-      if (
-        !canonicalSlug ||
-        canonicalSlug ===
-          oldSlug
-      ) {
-        return null;
-      }
-
-      return canonicalSlug;
-    },
-  );
-
-const fallbackAdminContentSnapshot = (): AdminContentSnapshot => ({
-  profile: [
-    {
-      full_name: fallbackPortfolioContent.profile.name,
-      initials: fallbackPortfolioContent.profile.initials,
-      headline: fallbackPortfolioContent.profile.mainTitle,
-      secondary_line: fallbackPortfolioContent.profile.secondaryLine,
-      tagline: fallbackPortfolioContent.profile.tagline,
-      location: fallbackPortfolioContent.profile.location,
-      email: fallbackPortfolioContent.profile.email,
-      linkedin_url: fallbackPortfolioContent.profile.linkedIn,
-      linkedin_label: fallbackPortfolioContent.profile.linkedInLabel,
-      github_url: fallbackPortfolioContent.profile.github,
-      github_label: fallbackPortfolioContent.profile.githubLabel,
-      avatar_url: fallbackPortfolioContent.profile.avatarPath,
-      availability: fallbackPortfolioContent.profile.availability,
-      short_bio: fallbackPortfolioContent.profile.shortProfile,
-      about_text: fallbackPortfolioContent.profile.about,
-      about_focus: fallbackPortfolioContent.profile.aboutFocus,
-      published: true,
-    },
-  ],
-  hero: [
-    {
-      eyebrow: fallbackPortfolioContent.hero.eyebrow,
-      title: fallbackPortfolioContent.hero.title,
-      subtitle: fallbackPortfolioContent.hero.subtitle,
-      tagline: fallbackPortfolioContent.hero.tagline,
-      dynamic_titles: fallbackPortfolioContent.hero.dynamicTitles,
-      primary_cta_label: fallbackPortfolioContent.hero.primaryCtaLabel,
-      primary_cta_href: fallbackPortfolioContent.hero.primaryCtaHref,
-      secondary_cta_label: fallbackPortfolioContent.hero.secondaryCtaLabel,
-      secondary_cta_href: fallbackPortfolioContent.hero.secondaryCtaHref,
-      published: true,
-    },
-  ],
-  about: [
-    {
-      title: fallbackPortfolioContent.about.title,
-      body: fallbackPortfolioContent.about.body,
-      highlights: fallbackPortfolioContent.about.highlights,
-      avatar_url: fallbackPortfolioContent.about.avatarUrl,
-      published: true,
-    },
-  ],
-  skills: [],
-  projects: [],
-  project_sections: [],
-  project_section_items: [],
-  project_media: [],
-  experience: [],
-  education: [],
-  certifications: [],
-  resumes: [],
-  social_links: [],
-  pages: [],
-  page_sections: [],
-  page_section_items: [],
-  volunteering: [],
-  site_settings: [],
-  contact_messages: [],
-  uploads: [],
-});
+const readAdminRows = async (table: CmsTableName) => {
+  const columns = adminColumnsFor(table).split(",");
+  const rows = uncachedAdminTables.has(table)
+    ? await loadCollection(table)
+    : await readAdminCollection(table);
+  return rows
+    .slice(0, 500)
+    .map((row) =>
+      Object.fromEntries(
+        columns.map((column) => [column.trim(), row[column.trim()] ?? null]),
+      ),
+    );
+};
 
 export const getAdminContentSnapshot =
   async (): Promise<AdminContentSnapshot> => {
     if (!isFirebaseAdminConfigured()) {
-      return fallbackAdminContentSnapshot();
+      return Object.fromEntries(
+        cmsTables.map((table) => [table, contentSnapshot[table] ?? []]),
+      ) as AdminContentSnapshot;
     }
 
-    const firebase = createFirebaseAdminClient();
     const entries = await Promise.all(
       cmsTables.map(async (table) => {
-        const result = await firebase
-          .from(table)
-          .select(adminColumnsFor(table))
-          .limit(500);
-        if (result.error) {
+        try {
+          return [table, await readAdminRows(table)] as const;
+        } catch {
           const incidentId = `CMS-ADMIN-${table.toUpperCase()}-READ`;
           console.error("Admin CMS snapshot read failed.", { incidentId });
           throw new Error(`Admin CMS snapshot unavailable (${incidentId}).`);
         }
-        return [table, result.data ?? []] as const;
       }),
     );
 

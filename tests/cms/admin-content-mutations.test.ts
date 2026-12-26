@@ -38,14 +38,20 @@ const state = vi.hoisted(() => ({
   consumeRateLimit: vi.fn(),
   writeCmsRevision: vi.fn(),
   writeAdminAudit: vi.fn(),
-  revalidatePath: vi.fn(),
-  revalidateTag: vi.fn(),
+  publishContentChange: vi.fn(),
 }));
 
-vi.mock("next/cache", () => ({
-  revalidatePath: state.revalidatePath,
-  revalidateTag: state.revalidateTag,
-}));
+vi.mock("@/lib/cms-cache", async () => {
+  const visible = (row: Record<string, unknown> | null | undefined) =>
+    Boolean(row) && row?.published !== false && row?.is_visible !== false;
+  return {
+    publishContentChange: state.publishContentChange,
+    wentOffline: (
+      previous: Record<string, unknown> | null,
+      next: Record<string, unknown> | null,
+    ) => visible(previous) && !visible(next),
+  };
+});
 
 vi.mock("@/lib/security/admin-auth", () => ({
   requireAdminApi: state.requireAdminApi,
@@ -313,9 +319,10 @@ describe("versioned CMS content mutations", () => {
         },
       }),
     );
-    expect(state.revalidatePath).toHaveBeenCalledWith(
-      "/projects/[slug]",
-      "page",
+    // Only the edited collection is read again.
+    expect(state.publishContentChange).toHaveBeenCalledExactlyOnceWith(
+      ["profile"],
+      { removal: false },
     );
   });
 
@@ -338,7 +345,7 @@ describe("versioned CMS content mutations", () => {
       code: "server_error",
     });
     expect(state.writeAdminAudit).not.toHaveBeenCalled();
-    expect(state.revalidatePath).not.toHaveBeenCalled();
+    expect(state.publishContentChange).not.toHaveBeenCalled();
   });
 
   it("duplicates a builder section through one revision-backed RPC", async () => {
@@ -451,7 +458,10 @@ describe("versioned CMS content mutations", () => {
       p_expected_updated_at: expectedUpdatedAt,
     });
     expect(state.writeAdminAudit).not.toHaveBeenCalled();
-    expect(state.revalidatePath).toHaveBeenCalled();
+    expect(state.publishContentChange).toHaveBeenCalledWith([
+      "page_sections",
+      "page_section_items",
+    ]);
     await expect(response.json()).resolves.toMatchObject({
       rows: [{ id: copiedId }],
       replayed: true,
@@ -509,7 +519,7 @@ describe("versioned CMS content mutations", () => {
     });
     expect(state.rpcCalls).toHaveLength(1);
     expect(state.writeAdminAudit).not.toHaveBeenCalled();
-    expect(state.revalidatePath).not.toHaveBeenCalled();
+    expect(state.publishContentChange).not.toHaveBeenCalled();
   });
 
   it("rejects a builder move without both optimistic-lock timestamps", async () => {

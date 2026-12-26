@@ -1,18 +1,12 @@
-import {
-  dynamicTitles,
-  navLinks,
-  profile,
-} from "@/constants/portfolio";
+import { dynamicTitles, profile } from "@/constants/portfolio";
+import { primaryNavigation } from "@/data/navigation";
 import type { PortfolioContent } from "@/lib/cms-types";
 import { createProfileSocialLinkFallback } from "@/lib/social-links";
 
 /**
- * Repository fallback content is intentionally small. It keeps the public shell
- * useful during configuration incidents without replaying projects or other
- * records that may have been unpublished in the CMS.
+ * Default component props. Pages always pass CMS content; when the CMS cannot
+ * be read they use data/content-snapshot.ts, never these values.
  */
-export const primaryNavigation = navLinks.map((link) => ({ ...link }));
-
 const fallbackProfile: PortfolioContent["profile"] = {
   ...profile,
   aboutFocus: [...profile.aboutFocus],
@@ -21,21 +15,19 @@ const fallbackProfile: PortfolioContent["profile"] = {
 export const fallbackPortfolioContent: PortfolioContent = {
   profile: fallbackProfile,
   hero: {
-    eyebrow:
-      "Marketing & Commercial Analytics · Big Data · AI · Digital Transformation",
+    eyebrow: "Hotels · Travel Agencies · Data · Automation",
     title: fallbackProfile.name,
-    subtitle:
-      "Business Intelligence · CRM & Marketing Automation · Digital Transformation",
+    subtitle: "Digital Transformation for Travel & Tourism",
     tagline: fallbackProfile.tagline,
     dynamicTitles: [...dynamicTitles],
-    primaryCtaLabel: "Explore Case Studies",
+    primaryCtaLabel: "See the projects",
     primaryCtaHref: "/projects",
-    secondaryCtaLabel: "View Resume",
+    secondaryCtaLabel: "Get my CV",
     secondaryCtaHref: "/resume",
   },
   about: {
     title:
-      "I connect business questions, data and technology to create decisions and systems people can use.",
+      "I turn the daily problems of hotels and travel agencies into digital projects people use.",
     body: fallbackProfile.about,
     highlights: [...fallbackProfile.aboutFocus],
     avatarUrl: fallbackProfile.avatarPath,
@@ -51,13 +43,4 @@ export const fallbackPortfolioContent: PortfolioContent = {
   pages: [],
   volunteering: [],
   navLinks: primaryNavigation,
-  delivery: {
-    source: "fallback",
-    profile: "failed",
-    pages: "failed",
-    presentation: "failed",
-    projects: "failed",
-    career: "failed",
-    secondary: "failed",
-  },
 };

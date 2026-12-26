@@ -11,11 +11,11 @@ export const SkillText = () => {
       <h2
         className="text-[30px] text-white font-medium mt-[10px] text-center mb-[15px]"
       >
-        Data + Business + Marketing + Automation
+        Hotels, travel agencies, data and automation
       </h2>
 
       <p className="cursive text-[20px] text-gray-200 mb-10 mt-[10px] text-center">
-        A practical stack for analytics, reporting, growth and reliable operations.
+        What I use to solve everyday hotel and travel problems.
       </p>
     </div>
   );

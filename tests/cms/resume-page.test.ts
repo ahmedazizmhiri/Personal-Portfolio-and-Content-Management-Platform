@@ -168,11 +168,6 @@ const cmsContent: PortfolioContent = {
     },
   ],
   pages: [publishedResumePage],
-  delivery: {
-    ...fallbackPortfolioContent.delivery,
-    source: "cms",
-    pages: "ok",
-  },
 };
 
 const expectTrackedDownload = (

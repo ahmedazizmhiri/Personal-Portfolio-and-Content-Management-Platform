@@ -1,4 +1,4 @@
-export const revalidate = 60;
+export const revalidate = 3600;
 
 import type { Metadata } from "next";
 import Image from "next/image";
@@ -31,6 +31,12 @@ import { projectSchema } from "@/lib/seo/schema";
 type PageProps = {
   params: Promise<{ slug: string }>;
 };
+
+/** Prepares every published project page, so visits never wait for the CMS. */
+export async function generateStaticParams() {
+  const { projects } = await getPortfolioContent();
+  return projects.map(({ slug }) => ({ slug }));
+}
 
 export async function generateMetadata({
   params,

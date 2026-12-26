@@ -52,11 +52,6 @@ describe("public metadata", () => {
   it("uses published CMS metadata and social fields when present", () => {
     const content = {
       ...fallbackPortfolioContent,
-      delivery: {
-        ...fallbackPortfolioContent.delivery,
-        source: "cms" as const,
-        pages: "ok" as const,
-      },
       pages: [
         {
           id: "page-about",

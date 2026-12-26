@@ -8,6 +8,7 @@ import { firebaseAuthRequest } from "./auth-rest";
 import { firebaseCookieOptions, getAppUrl } from "./config";
 import { enrollMfa, listMfaFactors, removeMfa, verifyMfa } from "./mfa";
 import type { AuthError, User } from "./types";
+import { readPublishedCollection } from "@/lib/cms-cache";
 import { verifyCaptcha } from "@/lib/security/captcha";
 
 export const sessionCookieName = () => process.env.NODE_ENV === "production" ? "__Host-aam_firebase_session" : "aam_firebase_session";
@@ -135,4 +136,5 @@ export const createFirebaseServerClient = async (_request?: Request) => {
   return { ...createFirebaseAdminClient(), auth };
 };
 
-export const createFirebasePublicClient = () => createDataClient(true);
+/** Published content only, read through the shared cache. */
+export const createFirebasePublicClient = () => createDataClient(true, readPublishedCollection);

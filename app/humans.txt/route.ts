@@ -1,12 +1,12 @@
 import { getPortfolioChromeContent } from "@/lib/cms";
 
-export const revalidate = 60;
+export const revalidate = 3600;
 
 export async function GET() {
   const { profile } = await getPortfolioChromeContent();
   const lines = [
-    `Owner: ${profile.name || "Ahmed Aziz Mhiri"}`,
-    "Purpose: Marketing & Commercial Analytics, Big Data, AI and Digital Transformation portfolio",
+    `Owner: ${profile.name}`,
+    `Work: ${profile.mainTitle}, ${profile.location}`,
     `Availability: ${profile.availability}`,
     "Technology: Next.js, TypeScript, Firebase, Vercel",
     ...(profile.linkedIn ? [`LinkedIn: ${profile.linkedIn}`] : []),
@@ -15,9 +15,6 @@ export async function GET() {
   ];
 
   return new Response(lines.join("\n"), {
-    headers: {
-      "Content-Type": "text/plain; charset=utf-8",
-      "Cache-Control": "public, s-maxage=60, stale-while-revalidate=300",
-    },
+    headers: { "Content-Type": "text/plain; charset=utf-8" },
   });
 }

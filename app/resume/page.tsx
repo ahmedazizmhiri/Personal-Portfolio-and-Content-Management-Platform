@@ -1,4 +1,4 @@
-export const revalidate = 60;
+export const revalidate = 3600;
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
@@ -38,7 +38,7 @@ export default async function ResumePage() {
         <PageIntro
           eyebrow="CV and supporting evidence"
           title="Resume options for Ahmed Aziz Mhiri"
-          description="Access current resume versions for Ahmed Aziz Mhiri, Marketing & Commercial Analyst and Digital Transformation Project Manager."
+          description="Two pages, in English or French."
           links={[
             { href: "/projects", label: "Review project evidence" },
             { href: "/experience", label: "See the full timeline" },

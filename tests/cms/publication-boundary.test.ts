@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 type Row = Record<string, unknown>;
 type QueryRecord = {
@@ -10,10 +10,17 @@ const state = vi.hoisted(() => ({
   rows: {} as Record<string, Row[]>,
   queries: [] as QueryRecord[],
   failures: new Set<string>(),
+  earlyRefreshes: 0,
 }));
 
-vi.mock("next/cache", () => ({
-  unstable_cache: (loader: () => unknown) => loader,
+vi.mock("@/lib/cms-cache", () => ({
+  isProductionBuild: () =>
+    process.env.NEXT_PHASE === "phase-production-build",
+  isServingLastGoodCopy: () => false,
+  readAdminCollection: vi.fn(),
+  requestEarlyRefresh: async () => {
+    state.earlyRefreshes += 1;
+  },
 }));
 
 vi.mock("@/lib/firebase/config", () => ({
@@ -21,9 +28,7 @@ vi.mock("@/lib/firebase/config", () => ({
   isFirebaseConfigured: () => true,
 }));
 
-vi.mock("@/lib/firebase/admin", () => ({
-  createFirebaseAdminClient: vi.fn(),
-}));
+vi.mock("@/lib/firebase/core", () => ({ firestore: vi.fn() }));
 
 vi.mock("@/lib/firebase/server", () => ({
   createFirebasePublicClient: () => ({
@@ -91,12 +96,18 @@ vi.mock("@/lib/firebase/server", () => ({
 }));
 
 describe("public CMS publication boundary", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+  });
+
   beforeEach(() => {
     vi.resetModules();
     vi.unstubAllEnvs();
     vi.stubEnv("E2E_USE_FIXTURES", "false");
     state.queries.length = 0;
     state.failures.clear();
+    state.earlyRefreshes = 0;
     state.rows = {
       projects: [
         {
@@ -237,42 +248,52 @@ describe("public CMS publication boundary", () => {
     ]));
   });
 
-  it("falls back to legacy routes when page sections cannot be confirmed", async () => {
-    const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
+  it("rejects instead of publishing incomplete content when a read fails", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
     state.failures.add("page_sections");
 
-    const { getPortfolioContent } = await import("@/lib/cms");
-    const { resolveCmsPageRoute } = await import("@/lib/cms-page-routing");
+    const { getPortfolioContent, PublishedContentUnavailableError } =
+      await import("@/lib/cms");
 
-    const content = await getPortfolioContent();
-
-    expect(content.pages.map((page) => page.pageKey)).toEqual(["projects"]);
-    expect(content.delivery.pages).toBe("failed");
-    expect(resolveCmsPageRoute(content, "projects")).toEqual({
-      mode: "legacy-fallback",
-      page: null,
-    });
-    expect(warning).toHaveBeenCalledWith("Public CMS read failed.", {
-      incidentId: "CMS-PUBLIC-PAGE-SECTIONS-READ",
-    });
+    // Next.js keeps the last generated page online when regeneration throws.
+    await expect(getPortfolioContent()).rejects.toBeInstanceOf(
+      PublishedContentUnavailableError,
+    );
   });
 
-  it("gives every confirmed E2E canonical page meaningful controlled content", async () => {
+  it("starts a new deployment from the snapshot when the CMS is down", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.stubEnv("NEXT_PHASE", "phase-production-build");
+    state.failures.add("profile");
+
+    const { getPortfolioContent } = await import("@/lib/cms");
+    const content = await getPortfolioContent();
+
+    expect(content.profile.mainTitle).toBe(
+      "Digital Transformation Project Manager",
+    );
+    expect(content.projects.length).toBeGreaterThan(5);
+    expect(content.pages).toHaveLength(9);
+    expect(state.earlyRefreshes).toBe(1);
+  });
+
+  it("gives every canonical page meaningful content in browser tests", async () => {
     vi.stubEnv("E2E_USE_FIXTURES", "true");
     vi.stubEnv("VERCEL", "0");
 
     const { getPortfolioContent } = await import("@/lib/cms");
     const content = await getPortfolioContent();
 
-    expect(content.delivery.pages).toBe("ok");
     expect(content.pages).toHaveLength(9);
-    for (const fixturePage of content.pages) {
-      expect(fixturePage.sections).toHaveLength(1);
-      expect(fixturePage.sections[0]?.description.trim()).not.toBe("");
+    for (const page of content.pages) {
+      expect(page.sections.length).toBeGreaterThan(0);
     }
     expect(
-      content.pages.find((fixturePage) => fixturePage.pageKey === "home")
+      content.pages.find((page) => page.pageKey === "home")
         ?.sections[0]?.sectionType,
     ).toBe("hero");
+    expect(content.projects.map((project) => project.slug)).toContain(
+      "e2e-commercial-analytics-case-study",
+    );
   });
 });

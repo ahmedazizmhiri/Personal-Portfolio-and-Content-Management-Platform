@@ -758,6 +758,8 @@ const cmsViewHref = (target: View) => {
   return `${url.pathname}${url.search}${url.hash}`;
 };
 
+const MESSAGE_REFRESH_INTERVAL_MS = 5 * 60_000;
+
 export const AdminDashboard = ({
   content,
   email,
@@ -1160,47 +1162,41 @@ export const AdminDashboard = ({
     };
   }, [active?.table, draft, records]);
 
-  const refreshMessages = useCallback(async (reportErrors = false) => {
+  const refreshMessages = useCallback(async () => {
     const refreshId = ++messageRefreshIdRef.current;
     try {
       const response = await request("/api/admin/messages?view=all");
       const data = await readJsonObject(response);
       if (refreshId !== messageRefreshIdRef.current) return;
-      if (!response.ok || data.ok !== true) {
-        if (reportErrors) setMessageStatus(adminApiError(data));
-        return;
-      }
+      if (!response.ok || data.ok !== true) return;
       setMessages(sortAndDedupeMessages(parseContactMessages(data.messages)));
     } catch {
-      if (refreshId === messageRefreshIdRef.current && reportErrors) {
-        setMessageStatus("Could not refresh contact messages.");
-      }
+      // Keep the messages already on screen; the next visit tries again.
     }
   }, [request]);
 
+  // The page already contains the messages. They are read again only when the
+  // owner comes back to this tab after a while: every check costs database
+  // reads, so an open tab must not keep asking.
   useEffect(() => {
-    let stopped = false;
-    const refreshFromServer = () => {
-      if (!stopped) void refreshMessages();
+    let lastRefresh = Date.now();
+    const refreshIfStale = () => {
+      if (
+        document.visibilityState !== "visible" ||
+        Date.now() - lastRefresh < MESSAGE_REFRESH_INTERVAL_MS
+      ) {
+        return;
+      }
+      lastRefresh = Date.now();
+      void refreshMessages();
     };
-
-    queueMicrotask(() => {
-      if (!stopped) void refreshMessages(true);
-    });
-    const intervalId = window.setInterval(refreshFromServer, 30_000);
-    const handleFocus = () => refreshFromServer();
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === "visible") refreshFromServer();
-    };
-    window.addEventListener("focus", handleFocus);
-    document.addEventListener("visibilitychange", handleVisibilityChange);
+    window.addEventListener("focus", refreshIfStale);
+    document.addEventListener("visibilitychange", refreshIfStale);
 
     return () => {
-      stopped = true;
       messageRefreshIdRef.current += 1;
-      window.clearInterval(intervalId);
-      window.removeEventListener("focus", handleFocus);
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      window.removeEventListener("focus", refreshIfStale);
+      document.removeEventListener("visibilitychange", refreshIfStale);
     };
   }, [refreshMessages]);
 

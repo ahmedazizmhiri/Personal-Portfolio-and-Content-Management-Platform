@@ -5,19 +5,24 @@ import { isFirebaseAdminConfigured } from "@/lib/firebase/config";
 import { hmacSha256Hex } from "@/lib/security/crypto";
 import { jsonError } from "@/lib/security/http";
 
-type DevelopmentBucket = {
+type MemoryBucket = {
   count: number;
   resetAt: number;
 };
 
-const developmentBuckets = new Map<string, DevelopmentBucket>();
-const maxDevelopmentBuckets = 1_000;
+const memoryBuckets = new Map<string, MemoryBucket>();
+const maxMemoryBuckets = 1_000;
 
 export type RateLimitOptions = {
   scope: string;
   identifiers: Array<string | null | undefined>;
   limit: number;
   windowMs: number;
+  /**
+   * Counts in the memory of this server instead of the database. For requests
+   * that every visit makes, which must not use up the daily database limit.
+   */
+  inMemory?: boolean;
 };
 
 export type RateLimitResult = {
@@ -36,26 +41,26 @@ const unavailable = (): RateLimitResult => ({
   retryAfterSeconds: 60,
 });
 
-const developmentRateLimit = (
+const memoryRateLimit = (
   key: string,
   limit: number,
   windowMs: number,
 ): RateLimitResult => {
   const now = Date.now();
 
-  for (const [bucketKey, bucket] of developmentBuckets) {
-    if (bucket.resetAt <= now) developmentBuckets.delete(bucketKey);
+  for (const [bucketKey, bucket] of memoryBuckets) {
+    if (bucket.resetAt <= now) memoryBuckets.delete(bucketKey);
   }
 
-  if (developmentBuckets.size >= maxDevelopmentBuckets) {
-    const oldestKey = developmentBuckets.keys().next().value;
-    if (typeof oldestKey === "string") developmentBuckets.delete(oldestKey);
+  if (memoryBuckets.size >= maxMemoryBuckets) {
+    const oldestKey = memoryBuckets.keys().next().value;
+    if (typeof oldestKey === "string") memoryBuckets.delete(oldestKey);
   }
 
-  const current = developmentBuckets.get(key);
+  const current = memoryBuckets.get(key);
   if (!current || current.resetAt <= now) {
     const resetAt = now + windowMs;
-    developmentBuckets.set(key, { count: 1, resetAt });
+    memoryBuckets.set(key, { count: 1, resetAt });
     return {
       allowed: true,
       available: true,
@@ -76,7 +81,7 @@ const developmentRateLimit = (
   }
 
   current.count += 1;
-  developmentBuckets.set(key, current);
+  memoryBuckets.set(key, current);
   return {
     allowed: true,
     available: true,
@@ -91,6 +96,7 @@ export const consumeRateLimit = async ({
   identifiers,
   limit,
   windowMs,
+  inMemory = false,
 }: RateLimitOptions): Promise<RateLimitResult> => {
   const secret = process.env.RATE_LIMIT_HMAC_SECRET?.trim() ?? "";
   const normalizedScope = scope.trim().toLowerCase().slice(0, 80);
@@ -103,9 +109,17 @@ export const consumeRateLimit = async ({
     .map((identifier) => String(identifier ?? "").trim().toLowerCase())
     .join("\u0000");
 
+  if (inMemory) {
+    return memoryRateLimit(
+      `${normalizedScope}:${material}`,
+      boundedLimit,
+      boundedWindowMs,
+    );
+  }
+
   if (!normalizedScope || !material || secret.length < 32) {
     if (process.env.NODE_ENV !== "production") {
-      return developmentRateLimit(
+      return memoryRateLimit(
         `${normalizedScope}:${material}`,
         boundedLimit,
         boundedWindowMs,
@@ -117,7 +131,7 @@ export const consumeRateLimit = async ({
   if (!isFirebaseAdminConfigured()) {
     return process.env.NODE_ENV === "production"
       ? unavailable()
-      : developmentRateLimit(
+      : memoryRateLimit(
         `${normalizedScope}:${material}`,
         boundedLimit,
         boundedWindowMs,

@@ -48,11 +48,12 @@ export const publicIdentity = {
 
 export const siteSeo = {
   name: publicIdentity.name,
-  siteName: `${publicIdentity.name} — Marketing & Commercial Analytics`,
+  siteName: publicIdentity.name,
   url: normalizeSiteUrl(process.env.NEXT_PUBLIC_SITE_URL),
   locale: "en_US",
   titleTemplate: `%s | ${publicIdentity.name}`,
-  description: `Portfolio of ${publicIdentity.name}, Marketing & Commercial Analyst and Digital Transformation Project Manager combining Business Intelligence, Big Data, AI, CRM automation and engineering for measurable business outcomes.`,
+  description:
+    "Ahmed Aziz Mhiri leads digital projects for hotels and travel agencies from Sousse, Tunisia: automation, booking platforms, websites and analytics.",
   creator: publicIdentity.name,
   socialImage: "/opengraph-image",
   sameAs: [publicIdentity.linkedInUrl, publicIdentity.githubUrl],

@@ -8,68 +8,70 @@ import {
 } from "@/lib/seo/config";
 import { absoluteUrl, resolveMediaUrl } from "@/lib/seo/urls";
 
+/** Default titles and descriptions. The CMS "Page settings" override them. */
 export const publicPageDefinitions = [
   {
     pageKey: "home",
     path: "/",
-    title: "Marketing & Commercial Analyst",
+    title: "Ahmed Aziz Mhiri | Digital Transformation for Travel & Tourism",
     description:
-      "Portfolio of Ahmed Aziz Mhiri, Marketing & Commercial Analyst and Digital Transformation Project Manager combining Business Intelligence, Big Data, AI, CRM automation and engineering for measurable business outcomes.",
+      "Ahmed Aziz Mhiri leads digital projects for hotels and travel agencies from Sousse, Tunisia: automation, booking platforms, websites and analytics.",
   },
   {
     pageKey: "about",
     path: "/about",
-    title: "About Ahmed Aziz Mhiri",
+    title: "About Ahmed Aziz Mhiri, Digital Transformation Project Manager",
     description:
-      "Learn how Ahmed Aziz Mhiri combines Marketing & Commercial Analytics, Business Intelligence, Big Data, AI, automation and engineering to turn business problems into decisions and digital solutions.",
+      "Ahmed Aziz Mhiri is a Digital Transformation Project Manager at El Mouradi Hotels in Sousse, Tunisia. He works on the digital side of travel and tourism.",
   },
   {
     pageKey: "expertise",
     path: "/expertise",
-    title: "Marketing Analytics, Big Data, AI & Digital Transformation",
+    title: "Expertise in Hotel Operations, Automation & Analytics",
     description:
-      "Explore capabilities across Marketing & Commercial Analytics, Business Intelligence, Big Data, AI, CRM and Marketing Automation, Digital Transformation and engineering.",
+      "What Ahmed Aziz Mhiri works with: hotel contracts and rates, booking and invoice control, process automation, business intelligence, digital marketing and applied AI.",
   },
   {
     pageKey: "projects",
     path: "/projects",
-    title: "Projects | Marketing, Commercial Analytics, AI & Automation",
+    title: "Digital Projects for Hotels & Travel Agencies",
     description:
-      "Case studies and projects across commercial analytics, customer journeys, process automation, AI, hospitality, travel and digital product development.",
+      "Digital projects by Ahmed Aziz Mhiri: hotel invoice control, a UK travel agency relaunch, a hotel media library, an excursion booking platform and more.",
   },
   {
     pageKey: "experience",
     path: "/experience",
-    title: "Experience | Marketing Analytics, BI & Digital Transformation",
+    title: "Experience in Hotels, Travel Agencies & Digital Projects",
     description:
-      "Professional experience across group-level digital transformation, connectivity, IT systems, commercial and marketing operations, management control, AI and full-stack development.",
+      "The career of Ahmed Aziz Mhiri: El Mouradi Hotels, Sunshine Holiday Group, freelance work in Tunisia and France, and internships at VERMEG and ArabSoft.",
   },
   {
     pageKey: "education",
     path: "/education",
-    title: "Education | Big Data Analytics & Business Intelligence",
+    title: "Education in Business Intelligence & Big Data",
     description:
-      "Education in Big Data Analytics & E-Commerce and Business Intelligence, including AI, Machine Learning, NoSQL, cloud data platforms and business analytics.",
+      "Ahmed Aziz Mhiri studies Big Data Analytics and E-Commerce (Master's) at IHEC Carthage, after a Bachelor's in Business Intelligence with an average of 17.11/20.",
   },
   {
     pageKey: "certifications",
     path: "/certifications",
-    title: "Certifications",
-    description: "Published professional certifications.",
+    title: "Certifications in Agile, Scrum & Digital Marketing",
+    description:
+      "Certifications of Ahmed Aziz Mhiri in Agile project management, Scrum and digital marketing.",
   },
   {
     pageKey: "resume",
     path: "/resume",
-    title: "Resume",
+    title: "CV of Ahmed Aziz Mhiri in English and French",
     description:
-      "Access current resume versions for Ahmed Aziz Mhiri, Marketing & Commercial Analyst and Digital Transformation Project Manager.",
+      "Download the CV of Ahmed Aziz Mhiri, Digital Transformation Project Manager in travel and tourism. English and French, PDF and Word.",
   },
   {
     pageKey: "contact",
     path: "/contact",
-    title: "Contact Ahmed Aziz Mhiri",
+    title: "Contact Ahmed Aziz Mhiri about a Hotel or Travel Project",
     description:
-      "Contact Ahmed Aziz Mhiri about Marketing & Commercial Analytics, Business Intelligence, Digital Transformation, automation and selected freelance opportunities.",
+      "Write to Ahmed Aziz Mhiri about a digital project for a hotel or a travel agency, a freelance mission or a full-time role.",
   },
 ] as const;
 
@@ -117,14 +119,9 @@ export const createPageMetadata = ({
 export const getPublicPageDefinition = (pageKey: PublicPageKey) =>
   publicPageDefinitions.find((definition) => definition.pageKey === pageKey)!;
 
-export const getPublishedPublicPages = (content: PortfolioContent) => {
-  if (
-    content.delivery.source !== "cms" ||
-    content.delivery.pages !== "ok"
-  ) {
-    return [];
-  }
-
+export const getPublishedPublicPages = (
+  content: Pick<PortfolioContent, "pages">,
+) => {
   const pagesByKey = new Map(
     content.pages
       .filter((page) => page.isPublished)
@@ -138,7 +135,7 @@ export const getPublishedPublicPages = (content: PortfolioContent) => {
 };
 
 export const createCmsPageMetadata = (
-  content: PortfolioContent,
+  content: Pick<PortfolioContent, "pages">,
   pageKey: PublicPageKey,
 ) => {
   const definition = getPublicPageDefinition(pageKey);
@@ -147,8 +144,6 @@ export const createCmsPageMetadata = (
       candidate.pageKey === pageKey &&
       candidate.isPublished,
   );
-  const pageRegistryUnavailable =
-    content.delivery.source === "fallback" || content.delivery.pages === "failed";
 
   return createPageMetadata({
     title: page?.seoTitle || definition.title,
@@ -160,6 +155,6 @@ export const createCmsPageMetadata = (
       page?.openGraphDescription ||
       page?.seoDescription ||
       definition.description,
-    noindex: !page && !pageRegistryUnavailable,
+    noindex: !page,
   });
 };

@@ -256,15 +256,6 @@ export type PortfolioContent = {
   pages: PageContent[];
   volunteering: VolunteeringContent[];
   navLinks: NavLink[];
-  delivery: {
-    source: "cms" | "fallback";
-    profile: "ok" | "failed";
-    pages: "ok" | "failed";
-    presentation: "ok" | "partial" | "failed";
-    projects: "ok" | "partial" | "failed";
-    career: "ok" | "partial" | "failed";
-    secondary: "ok" | "partial" | "failed";
-  };
 };
 
 export type PortfolioChromeContent = Pick<

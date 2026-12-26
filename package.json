@@ -29,23 +29,13 @@
     "email": "mhiriaziz13@gmail.com",
     "url": "https://linkedin.com/in/ahmed-aziz-mhiri"
   },
-  "description": "Portfolio of Ahmed Aziz Mhiri, Marketing & Commercial Analyst and Digital Transformation Project Manager combining Business Intelligence, Big Data, AI, CRM automation and engineering for measurable business outcomes.",
+  "description": "Portfolio of Ahmed Aziz Mhiri: digital transformation for travel and tourism.",
   "keywords": [
     "Ahmed Aziz Mhiri",
-    "marketing & commercial analytics",
-    "marketing & commercial analyst",
-    "business intelligence",
-    "big data analytics",
-    "artificial intelligence",
     "digital transformation",
-    "digital transformation project manager",
-    "CRM & marketing automation",
-    "customer insights",
-    "process automation",
-    "Next.js",
+    "travel and tourism",
     "portfolio",
-    "framer motion",
-    "tailwindcss"
+    "Next.js"
   ],
   "license": "MIT",
   "engines": {
@@ -59,6 +49,7 @@
     "@react-three/drei": "^10.7.7",
     "@react-three/fiber": "^9.6.1",
     "@vercel/analytics": "^2.0.1",
+    "@vercel/blob": "2.8.2",
     "@vercel/oidc": "^4.0.6",
     "@vercel/speed-insights": "^2.0.0",
     "clsx": "^2.1.1",
@@ -76,7 +67,7 @@
     "server-only": "^0.0.1",
     "tailwind-merge": "^3.6.0",
     "three": "^0.184.0",
-    "zod": "^4.4.3"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.12.1",
@@ -106,8 +97,12 @@
     "postcss": "$postcss",
     "sharp": "0.35.5",
     "sucrase": "3.35.1",
+    "tar": "^8.1.2",
     "jwks-rsa": {
       "jose": "5.10.0"
+    },
+    "@vercel/cli-config": {
+      "zod": "4.6.7"
     }
   }
 }
