@@ -4,7 +4,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 
 import {
+  useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import {
@@ -435,6 +437,23 @@ export function ProjectWorkspace({
 
   const [sections, setSections] = useState(initialSections);
   const [media, setMedia] = useState(initialMedia);
+
+  // The first visit after a change still gets the page from before. It is made
+  // here, so that the owner finds the new one.
+  const isUnchanged = useRef(true);
+  useEffect(() => {
+    if (isUnchanged.current) {
+      isUnchanged.current = false;
+      return;
+    }
+    if (!project.published) return;
+    const visit = setTimeout(() => {
+      void fetch(`/projects/${project.slug}`, { cache: "no-store" }).catch(
+        () => undefined,
+      );
+    }, 1_500);
+    return () => clearTimeout(visit);
+  }, [media, project, sections]);
 
   const normalizedSlugDraft =
     slugDraft.trim();
