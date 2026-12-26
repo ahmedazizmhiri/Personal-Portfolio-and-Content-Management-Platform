@@ -119,6 +119,9 @@ const openScene = async (scene, width, height) => {
   await tab.goto(address);
   await tab.evaluate(async (id) => {
     const { Flight } = await import("/components/flight/flight");
+    const { defaultScenes, planRoute } = await import(
+      "/components/flight/route"
+    );
     const canvas = document.querySelector("canvas");
     window.flight = new Flight(
       canvas,
@@ -127,6 +130,7 @@ const openScene = async (scene, width, height) => {
         preserveDrawingBuffer: true,
       }),
       "/flight/v1/",
+      planRoute(defaultScenes),
     );
     await window.flight.open(
       id === "takeoff" ? { kind: "trip", at: 0 } : { kind: "page", scene: id },
@@ -258,7 +262,7 @@ for (const scene of scenes) {
           );
 
           // Every world in the light of the page that lists them.
-          if (world) world.stop.mood = "rose";
+          if (world) flight.moodOf = () => "rose";
           const lens = {
             default: { eye: [6, 14.5, 36], look: [0, 8.2, 0], fov: 24.5 },
             return: { eye: [6, 14.5, 36], look: [0, 9.2, 0], fov: 30 },

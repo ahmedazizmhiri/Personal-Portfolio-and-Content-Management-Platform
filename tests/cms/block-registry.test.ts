@@ -20,6 +20,7 @@ describe("controlled CMS block registry", () => {
       "featured_projects",
       "projects_grid",
       "experience_list",
+      "education_list",
       "skills",
       "certifications_grid",
       "volunteering",
@@ -34,7 +35,6 @@ describe("controlled CMS block registry", () => {
       "grid-3",
       "timeline",
       "metrics",
-      "flight",
     ]);
     expect(Object.keys(cmsBlockRegistry)).toEqual(cmsBlockTypes);
 
@@ -55,8 +55,6 @@ describe("controlled CMS block registry", () => {
     expect(normalizeCmsLayoutVariant("stats", "metrics")).toBe("metrics");
     expect(normalizeCmsLayoutVariant("stats", "timeline")).toBe("default");
     expect(normalizeCmsLayoutVariant("hero", "grid-3")).toBe("default");
-    expect(normalizeCmsLayoutVariant("custom_cards", "flight")).toBe("flight");
-    expect(normalizeCmsLayoutVariant("rich_text", "flight")).toBe("default");
   });
 
   it("uses the same allow-list at the admin mutation boundary", () => {

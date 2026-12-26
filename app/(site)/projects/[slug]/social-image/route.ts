@@ -21,7 +21,7 @@ export async function GET(
   const { profile } = await getPortfolioContent();
   const { name, detail } = splitTitle(project.title, profile.name);
   return createSocialImage({
-    scene: sceneForProject(slug),
+    scene: sceneForProject(project),
     title: name,
     detail: detail || project.type || "",
   });

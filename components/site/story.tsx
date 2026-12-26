@@ -1,57 +1,59 @@
 import type { CSSProperties } from "react";
 
 import { TrackedLink } from "@/components/analytics/tracked-link";
-import { END, stops } from "@/components/flight/route";
 import { Still } from "@/components/flight/still";
 import { Name } from "@/components/site/name";
 import { StoryDirector } from "@/components/site/story-director";
-import { type Chapter, opening } from "@/data/story";
+import { opening } from "@/data/story";
 import type { HeroContentData } from "@/lib/cms-types";
+import type { Chapter, Story as StoryContent } from "@/lib/story";
+
+const START = "takeoff";
 
 /** The text of a stop comes up this much before the middle of the stop. */
 const EARLY = 0.42;
 
-/** Start and end of each chapter on the scroll, in screens. */
-const span = (index: number) => ({
-  from: index === 0 ? 0 : stops[index].at - EARLY,
-  to: index === stops.length - 1 ? END + 1 : stops[index + 1].at - EARLY,
-});
-
-const place = (index: number) => {
-  const { from, to } = span(index);
-  return { "--from": from, "--length": to - from } as CSSProperties;
-};
+/** Up to here, the names of all stops fit beside each other on the route. */
+const ROOMY = 9;
 
 /**
- * The home page: a flight with eight stops, steered by the scroll.
+ * The home page: a flight along the chapters, steered by the scroll.
  * Without 3D the same chapters follow each other as full-screen pictures.
  */
 export function Story({
   hero,
   role,
-  chapters,
+  story: { chapters, scenes, end },
 }: {
   hero: HeroContentData;
   /** Present job title. */
   role: string;
-  chapters: Chapter[];
+  story: StoryContent;
 }) {
   const last = chapters.length - 1;
+  const stops = [0, ...chapters.map(({ at }) => at)];
+
+  /** Start and length of each chapter on the scroll, in screens. */
+  const reach = (stop: number) => {
+    const from = stop === 0 ? 0 : stops[stop] - EARLY;
+    const to = stop > last ? end + 1 : stops[stop + 1] - EARLY;
+    return { "--from": from, "--length": to - from } as CSSProperties;
+  };
 
   return (
-    <StoryDirector early={EARLY}>
+    <StoryDirector early={EARLY} scenes={scenes} stops={stops} end={end}>
       <Still scene="takeoff" priority />
-      <div className="trip" style={{ "--screens": END + 1 } as CSSProperties}>
-        <section className="chapter opening" id={opening.id} style={place(0)}>
+      <div className="trip" style={{ "--screens": end + 1 } as CSSProperties}>
+        <section className="chapter opening" id={START} style={reach(0)}>
           <div className="panel">
             <div className="words">
               <h1>
                 <span className="sr-only">{hero.title}. </span>
-                {opening.title}
+                {hero.openingLine || opening.line}
               </h1>
               {role ? <p>{role}</p> : null}
               <a href={`#${chapters[0].id}`} className="button">
-                {opening.action}
+                {hero.openingButton || opening.button}
               </a>
             </div>
           </div>
@@ -62,10 +64,10 @@ export function Story({
             className="chapter"
             id={chapter.id}
             data-side={chapter.side}
-            style={place(index + 1)}
+            style={reach(index + 1)}
           >
             <div className="panel">
-              <Still scene={chapter.id} described />
+              <Still scene={chapter.scene} described />
               <div className="words">
                 <h2>{chapter.title}</h2>
                 <p>
@@ -95,13 +97,22 @@ export function Story({
         ))}
       </div>
 
-      <nav className="route" aria-label="Stops of the flight">
+      <nav
+        className="route"
+        aria-label="Stops of the flight"
+        data-full={stops.length > ROOMY || undefined}
+        style={{ "--stops": stops.length } as CSSProperties}
+      >
         <ul>
-          {[opening, ...chapters].map(({ id, label }) => (
-            <li key={id}>
-              <a href={`#${id}`}>{label}</a>
-            </li>
-          ))}
+          {[{ id: START, place: opening.place }, ...chapters].map(
+            ({ id, place }) => (
+              <li key={id}>
+                <a href={`#${id}`}>
+                  <span>{place}</span>
+                </a>
+              </li>
+            ),
+          )}
         </ul>
         <svg className="route-plane" viewBox="0 0 46 30" aria-hidden="true">
           <path d="M44 15c0 1.9-3.4 3.1-7 3.1h-9.6L18.7 29h-4.3l4.3-10.9H9.5L6 22.4H2.7L4.9 15 2.7 7.6H6l3.5 4.3h9.2L14.4 1h4.3l8.7 10.9H37c3.6 0 7 1.2 7 3.1Z" />

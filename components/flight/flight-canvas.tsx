@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 
 import { flightDeck, type Wish } from "@/components/flight/current";
 import type { Flight, Goal } from "@/components/flight/flight";
+import type { SceneId } from "@/components/flight/route";
 import { flightMode, watchAnimations } from "@/lib/animations";
 
 const ASSETS = "/flight/v1/";
@@ -53,17 +54,26 @@ const goalOf = (wish: Wish): Goal =>
     ? { kind: "trip", at: flightDeck.steering?.position() ?? 0 }
     : wish;
 
+const storyOf = (scenes: readonly SceneId[]) => scenes.join(" ");
+
 /**
  * One sky for the whole site. It stays mounted while pages change, so the
  * camera can fly from the story to a project without starting again.
  */
-export function FlightCanvas() {
+export function FlightCanvas({
+  scenes,
+}: {
+  /** The worlds of the story, for visitors who start on another page. */
+  scenes: readonly SceneId[];
+}) {
   const hostRef = useRef<HTMLDivElement>(null);
+  const planned = storyOf(scenes);
 
   useEffect(() => {
     const host = hostRef.current;
     if (!host) return;
     const root = document.documentElement;
+    let story = planned;
     let stop = () => {};
 
     const start = () => {
@@ -99,6 +109,12 @@ export function FlightCanvas() {
           run();
           return;
         }
+        // The owner has changed the story since the visitor came to the site.
+        if (wish.kind === "trip" && storyOf(wish.scenes) !== story) {
+          stop();
+          start();
+          return;
+        }
         served = wish;
         const goal = goalOf(wish);
         if (engine.isNear(goal)) {
@@ -121,11 +137,16 @@ export function FlightCanvas() {
           showImages();
           return;
         }
-        const { Flight: Engine } = await import("@/components/flight/flight");
+        const [{ Flight: Engine }, { planRoute }] = await Promise.all([
+          import("@/components/flight/flight"),
+          import("@/components/flight/route"),
+        ]);
         const { wish } = flightDeck;
         if (signal.aborted || !wish) return;
         served = wish;
-        const opened = new Engine(canvas, context, ASSETS);
+        if (wish.kind === "trip") story = storyOf(wish.scenes);
+        const route = planRoute(story.split(" ") as SceneId[]);
+        const opened = new Engine(canvas, context, ASSETS, route);
         engine = opened;
         opened.onFrame = (at) => flightDeck.steering?.onFrame(at);
         opened.onTooSlow = showImages;
@@ -253,7 +274,7 @@ export function FlightCanvas() {
       unwatch();
       stop();
     };
-  }, []);
+  }, [planned]);
 
   return (
     <>

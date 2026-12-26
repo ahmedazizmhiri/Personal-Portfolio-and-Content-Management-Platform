@@ -419,6 +419,85 @@ describe("versioned CMS content mutations", () => {
     });
   });
 
+  it("saves the order of a list, and refreshes only that list", async () => {
+    const ids = [id, "1d2e84ea-3b4e-4d19-969f-27269be950b9"];
+    state.rpcResult = {
+      data: { rows: [{ id }], revisionIds: ["revision-id"] },
+      error: null,
+    };
+    const { POST } = await import("@/app/api/admin/content/route");
+    const send = (body: unknown) =>
+      POST(
+        new Request("https://portfolio.test/api/admin/content", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(body),
+        }),
+      );
+
+    const response = await send({ action: "reorder", table: "experience", ids });
+
+    expect(response.status).toBe(200);
+    expect(state.rpcCalls).toEqual([
+      [
+        "reorder_cms_list",
+        {
+          p_table: "experience",
+          p_ids: ids,
+          p_actor_user_id: "admin-user",
+        },
+      ],
+    ]);
+    expect(state.publishContentChange).toHaveBeenCalledExactlyOnceWith([
+      "experience",
+    ]);
+    expect(state.writeAdminAudit).toHaveBeenCalledWith(
+      expect.objectContaining({ action: "cms_list_reordered" }),
+    );
+
+    // Somebody else changed the list: nothing is refreshed.
+    state.publishContentChange.mockClear();
+    state.rpcResult = {
+      data: null,
+      error: { code: "CMS02", message: "cms_list_changed" },
+    };
+    const refused = await send({ action: "reorder", table: "experience", ids });
+    expect(refused.status).toBe(409);
+    expect(state.publishContentChange).not.toHaveBeenCalled();
+  });
+
+  it("copies the built-in story without taking texts from the browser", async () => {
+    state.rpcResult = {
+      data: { rows: [{ id }], revisionIds: ["revision-id"] },
+      error: null,
+    };
+    const { POST } = await import("@/app/api/admin/content/route");
+    const { builtInRows } = await import("@/lib/story");
+
+    const response = await POST(
+      new Request("https://portfolio.test/api/admin/content", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ action: "start_story" }),
+      }),
+    );
+
+    expect(response.status).toBe(200);
+    expect(state.rpcCalls).toEqual([
+      [
+        "start_home_story",
+        {
+          p_table: "story_chapters",
+          p_chapters: builtInRows(),
+          p_actor_user_id: "admin-user",
+        },
+      ],
+    ]);
+    expect(state.publishContentChange).toHaveBeenCalledExactlyOnceWith([
+      "story_chapters",
+    ]);
+  });
+
   it("replays a duplicate result without recording a second audit", async () => {
     const copiedId = "1d2e84ea-3b4e-4d19-969f-27269be950b9";
     state.rpcResult = {

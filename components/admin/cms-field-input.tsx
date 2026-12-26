@@ -1,9 +1,12 @@
 "use client";
 
+import type { SceneId } from "@/components/flight/route";
 import type { UploadBucket } from "@/lib/cms-types";
 
 import type { AdminRequest } from "./admin-api";
 import { AssetFieldInput } from "./asset-field-input";
+import { ListTextarea } from "./list-textarea";
+import { ScenePicker } from "./scene-picker";
 
 type SharedField = {
   key: string;
@@ -15,11 +18,19 @@ type SharedField = {
   readOnly?: boolean;
   advanced?: boolean;
   group?: string;
+  /** The present design of the site does not show it. */
+  unused?: boolean;
+  /** Texts beside a 3D world must stay short. The form counts them. */
+  maxLength?: number;
+  /** Values to choose from. Others can be typed as well. */
+  suggestions?: readonly string[];
 };
 
 type StandardField = SharedField & {
-  kind?: "text" | "external-url" | "email" | "textarea" | "list" | "number" | "checkbox" | "select";
+  kind?: "text" | "external-url" | "email" | "date" | "textarea" | "list" | "number" | "checkbox" | "select";
   options?: readonly (string | { label: string; value: string })[];
+  /** What a select says while nothing is chosen. */
+  emptyLabel?: string;
 };
 
 type AssetField = SharedField & {
@@ -29,7 +40,13 @@ type AssetField = SharedField & {
   allowedMimeTypes: readonly string[];
 };
 
-export type CmsField = StandardField | AssetField;
+type SceneField = SharedField & {
+  kind: "scene";
+  scenes: readonly SceneId[];
+  automatic?: SceneId;
+};
+
+export type CmsField = StandardField | AssetField | SceneField;
 
 type CmsFieldInputProps = {
   field: CmsField;
@@ -47,6 +64,11 @@ const inputClass = "w-full rounded-lg border border-white/10 bg-[#151030] px-3 p
 export function CmsFieldInput({ field, value, request, onChange }: CmsFieldInputProps) {
   const hintId = `cms-field-${field.key}-hint`;
   const hint = field.helpText || field.example;
+  const count = field.maxLength ? (
+    <span className="text-xs text-gray-400">
+      {String(value ?? "").length} of {field.maxLength} characters
+    </span>
+  ) : null;
   const label = (
     <>
       <span className="flex flex-wrap items-center gap-2">
@@ -58,7 +80,7 @@ export function CmsFieldInput({ field, value, request, onChange }: CmsFieldInput
         )}
       </span>
       {hint && (
-        <span id={hintId} className="text-xs leading-5 text-gray-500">
+        <span id={hintId} className="text-xs leading-5 text-gray-400">
           {field.helpText}
           {field.helpText && field.example ? " " : ""}
           {field.example ? `Example: ${field.example}` : ""}
@@ -71,6 +93,7 @@ export function CmsFieldInput({ field, value, request, onChange }: CmsFieldInput
     return (
       <AssetFieldInput
         label={field.label}
+        help={field.helpText}
         value={String(value ?? "")}
         kind={field.kind === "asset-image" ? "image" : "document"}
         bucket={field.bucket}
@@ -79,6 +102,20 @@ export function CmsFieldInput({ field, value, request, onChange }: CmsFieldInput
         required={field.required}
         placeholder={field.placeholder}
         request={request}
+        onChange={onChange}
+      />
+    );
+  }
+
+  if (field.kind === "scene") {
+    return (
+      <ScenePicker
+        name={`cms-field-${field.key}`}
+        label={field.label}
+        help={field.helpText}
+        value={String(value ?? "")}
+        scenes={field.scenes}
+        automatic={field.automatic}
         onChange={onChange}
       />
     );
@@ -112,7 +149,7 @@ export function CmsFieldInput({ field, value, request, onChange }: CmsFieldInput
           disabled={field.readOnly}
           aria-describedby={hint ? hintId : undefined}
         >
-          <option value="">Choose an option</option>
+          <option value="">{field.emptyLabel ?? "Choose an option"}</option>
           {field.options?.map((option) => {
             const value = typeof option === "string" ? option : option.value;
             const label = typeof option === "string" ? option : option.label;
@@ -123,21 +160,16 @@ export function CmsFieldInput({ field, value, request, onChange }: CmsFieldInput
     );
   }
 
-  if (field.kind === "textarea" || field.kind === "list") {
-    const shown = field.kind === "list" && Array.isArray(value) ? value.join("\n") : String(value ?? "");
+  if (field.kind === "list") {
     return (
       <label className="grid gap-2 text-sm text-gray-300 md:col-span-2">
         <span>
           {label}
-          {field.kind === "list" ? (
-            <span className="text-xs text-gray-500">One item per line.</span>
-          ) : null}
+          <span className="text-xs text-gray-400">One item per line.</span>
         </span>
-        <textarea
-          value={shown}
-          onChange={(event) => onChange(field.kind === "list"
-            ? event.target.value.split("\n").map((item) => item.trim()).filter(Boolean)
-            : event.target.value)}
+        <ListTextarea
+          items={Array.isArray(value) ? value.map(String) : []}
+          onItemsChange={onChange}
           className={`${inputClass} min-h-28 resize-y`}
           required={field.required}
           readOnly={field.readOnly}
@@ -147,19 +179,43 @@ export function CmsFieldInput({ field, value, request, onChange }: CmsFieldInput
     );
   }
 
+  if (field.kind === "textarea") {
+    return (
+      <label className="grid gap-2 text-sm text-gray-300 md:col-span-2">
+        <span>{label}</span>
+        <textarea
+          value={String(value ?? "")}
+          onChange={(event) => onChange(event.target.value)}
+          className={`${inputClass} min-h-28 resize-y`}
+          required={field.required}
+          readOnly={field.readOnly}
+          maxLength={field.maxLength}
+          aria-describedby={hint ? hintId : undefined}
+        />
+        {count}
+      </label>
+    );
+  }
+
   const inputType = field.kind === "number"
     ? "number"
     : field.kind === "email"
       ? "email"
-      : field.kind === "external-url"
-        ? "url"
-        : "text";
+      : field.kind === "date"
+        ? "date"
+        : field.kind === "external-url"
+          ? "url"
+          : "text";
+
+  const listId = field.suggestions ? `cms-field-${field.key}-list` : undefined;
 
   return (
-    <label className="grid gap-2 text-sm text-gray-300">
+    <label className="grid content-start gap-2 text-sm text-gray-300">
       {label}
       <input
         type={inputType}
+        maxLength={field.maxLength}
+        list={listId}
         value={String(value ?? "")}
         onChange={(event) => onChange(field.kind === "number" ? Number(event.target.value) : event.target.value)}
         className={inputClass}
@@ -168,6 +224,14 @@ export function CmsFieldInput({ field, value, request, onChange }: CmsFieldInput
         readOnly={field.readOnly}
         aria-describedby={hint ? hintId : undefined}
       />
+      {field.suggestions ? (
+        <datalist id={listId}>
+          {field.suggestions.map((suggestion) => (
+            <option key={suggestion} value={suggestion} />
+          ))}
+        </datalist>
+      ) : null}
+      {count}
     </label>
   );
 }

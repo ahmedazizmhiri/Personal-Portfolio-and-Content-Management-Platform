@@ -1,5 +1,5 @@
 import type { Cloud } from "./clouds";
-import { stops } from "./route";
+import type { Stop } from "./route";
 
 /** x, y, z, width, picture, side */
 type Spot = [number, number, number, number, number, number];
@@ -30,7 +30,7 @@ const aroundWorld: Spot[] = [
 const BESIDE_THE_WAY = [0, 1, 5, 2, 3, 6, 4, 7, 0];
 
 /** The clouds that stand at chosen places of the trip. */
-export const scatterClouds = (): Cloud[] => {
+export const scatterClouds = (stops: Stop[]): Cloud[] => {
   const clouds: Cloud[] = [];
   const put = ([x, y, z, width, kind, flip]: Spot) =>
     clouds.push({ x, y, z, width, kind, flip, turn: 0 });

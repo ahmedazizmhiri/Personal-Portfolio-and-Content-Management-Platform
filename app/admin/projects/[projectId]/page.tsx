@@ -48,34 +48,17 @@ export default async function ProjectWorkspacePage({
     >
       <section className="relative z-[20] mx-auto w-full max-w-7xl">
         <Link
-          href="/admin"
+          href="/admin?view=project_builder"
           className="inline-flex min-h-11 items-center rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-sm text-gray-200 hover:bg-white/10"
         >
-          ← Back to CMS
+          Back to all projects
         </Link>
 
-          <ProjectWorkspace
-          initialProject={
-            data.project
-          }
-          initialLinks={
-            data.links
-          }
-          initialSections={
-            data.sections
-          }
-          sectionDefinitions={
-            data.sectionDefinitions
-          }
-          initialMedia={
-            data.media
-          }
-          sectionCount={
-            data.sectionCount
-          }
-          mediaCount={
-            data.mediaCount
-          }
+        <ProjectWorkspace
+          initialProject={data.project}
+          initialLinks={data.links}
+          initialSections={data.sections}
+          initialMedia={data.media}
         />
       </section>
     </main>

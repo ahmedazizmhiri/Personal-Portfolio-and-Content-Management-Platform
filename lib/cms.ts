@@ -31,7 +31,9 @@ import type {
   ResumeContent,
   SkillCategory,
 } from "@/lib/cms-types";
+import type { SceneId } from "@/components/flight/route";
 import { createVolunteeringFooterLink } from "@/lib/navigation";
+import { isSceneId } from "@/lib/scenes";
 import { isPublicResume } from "@/lib/resume-policy";
 import { isFirebaseAdminConfigured, isFirebaseConfigured } from "@/lib/firebase/config";
 import { createDataClient, loadCollection } from "@/lib/firebase/database";
@@ -44,6 +46,7 @@ import {
 export const cmsTables: CmsTableName[] = [
   "profile",
   "hero",
+  "story_chapters",
   "about",
   "skills",
   "projects",
@@ -67,6 +70,7 @@ export const cmsTables: CmsTableName[] = [
 const publicTables: CmsTableName[] = [
   "profile",
   "hero",
+  "story_chapters",
   "about",
   "skills",
   "projects",
@@ -88,12 +92,14 @@ const publicColumns = {
   profile:
     "id,full_name,initials,headline,secondary_line,tagline,location,email,linkedin_url,linkedin_label,github_url,github_label,avatar_url,availability,short_bio,about_text,about_focus,published,updated_at",
   hero:
-    "id,eyebrow,title,subtitle,tagline,dynamic_titles,primary_cta_label,primary_cta_href,secondary_cta_label,secondary_cta_href,published,updated_at",
+    "id,eyebrow,title,subtitle,tagline,dynamic_titles,primary_cta_label,primary_cta_href,secondary_cta_label,secondary_cta_href,opening_line,opening_button,published,updated_at",
+  storyChapters:
+    "id,scene,place,title,body,link_label,link_url,sort_order,published,updated_at",
   about: "id,title,body,highlights,avatar_url,published,updated_at",
   skills:
   "id,name,category,icon_key,icon_color,sort_order,published,updated_at",
  projects:
-  "id,slug,title,type,role,summary,description,cover_image_url,placeholder_image_url,card_image_url,tags,tools,github_url,linkedin_url,demo_url,featured,published,status,project_group,home_featured_order,projects_page_order,sort_order,seo_title,seo_description,open_graph_image,created_at,updated_at",
+  "id,slug,title,type,role,scene,summary,description,cover_image_url,placeholder_image_url,card_image_url,tags,tools,github_url,linkedin_url,demo_url,extra_links,featured,published,status,project_group,home_featured_order,projects_page_order,sort_order,seo_title,seo_description,open_graph_image,created_at,updated_at",
   projectSections:
     "id,project_id,title,body,bullets,sort_order,section_type,layout_variant,is_visible,is_archived,created_at,updated_at",
   projectSectionItems:
@@ -103,14 +109,14 @@ const publicColumns = {
   experience:
     "id,company,role,location,start_date,end_date,date_label,icon_bg,logo_url,logo_alt,points,tools,sort_order,published,updated_at",
   education:
-    "id,institution,degree,start_date,end_date,status,location,sort_order,published,updated_at",
+    "id,institution,degree,start_date,end_date,status,description,location,sort_order,published,updated_at",
   certifications:
     "id,name,issuer,date,credential_url,credential_id,image_url,description,tags,sort_order,published,updated_at",
   resumes: "id,label,variant,pdf_url,docx_url,sort_order,published,updated_at",
   socialLinks:
     "id,slug,label,url,link_group,icon_key,icon_url,show_in_contact,show_in_footer,include_in_same_as,sort_order,published,updated_at",
   pages:
-    "id,page_key,title,slug,seo_title,seo_description,open_graph_title,open_graph_description,open_graph_image,navigation_label,navigation_order,show_in_navigation,show_in_footer,is_published,updated_at",
+    "id,page_key,title,slug,scene,seo_title,seo_description,open_graph_title,open_graph_description,open_graph_image,navigation_label,navigation_order,show_in_navigation,show_in_footer,is_published,updated_at",
   pageSections:
     "id,page_id,section_type,title,subtitle,description,cta_label,cta_href,secondary_cta_label,secondary_cta_href,display_order,layout_variant,is_visible,is_archived,updated_at",
   pageSectionItems:
@@ -183,6 +189,14 @@ const readStringArray = (value: unknown): string[] =>
         .map((item) => item.trim())
         .filter(Boolean)
     : [];
+
+const readLinks = (value: unknown) =>
+  readRows(value).flatMap((row) => {
+    const url = readText(row.url);
+    if (!URL.canParse(url) || !url.startsWith("https://")) return [];
+    const host = new URL(url).hostname.replace(/^www\./, "");
+    return [{ label: readText(row.label) || host, url }];
+  });
 
 const readTimestamp = (value: unknown) => {
   const candidate = readText(value);
@@ -371,6 +385,8 @@ const emptyPublishedContent = (): PortfolioContent => ({
     aboutFocus: [],
   },
   hero: {
+    openingLine: "",
+    openingButton: "",
     eyebrow: "",
     title: "",
     subtitle: "",
@@ -381,6 +397,7 @@ const emptyPublishedContent = (): PortfolioContent => ({
     secondaryCtaLabel: "",
     secondaryCtaHref: "",
   },
+  story: [],
   about: { title: "", body: "", highlights: [], avatarUrl: "" },
   skillCategories: [],
   projects: [],
@@ -451,7 +468,7 @@ const loadNavigationRows = async (firebase: PublicClient) => {
 };
 
 const loadPresentationRows = async (firebase: PublicClient) => {
-  const [hero, about, pages, pageSections, pageSectionItems] =
+  const [hero, story, about, pages, pageSections, pageSectionItems] =
     await Promise.all([
       readPublicRows(
         "CMS-PUBLIC-HERO-READ",
@@ -461,6 +478,14 @@ const loadPresentationRows = async (firebase: PublicClient) => {
           .eq("published", true)
           .order("updated_at", { ascending: false })
           .limit(1),
+      ),
+      readPublicRows(
+        "CMS-PUBLIC-STORY-READ",
+        firebase
+          .from("story_chapters")
+          .select(publicColumns.storyChapters)
+          .eq("published", true)
+          .order("sort_order", { ascending: true }),
       ),
       readPublicRows(
         "CMS-PUBLIC-ABOUT-READ",
@@ -497,7 +522,7 @@ const loadPresentationRows = async (firebase: PublicClient) => {
       ),
     ]);
 
-  return { hero, about, pages, pageSections, pageSectionItems };
+  return { hero, story, about, pages, pageSections, pageSectionItems };
 };
 
 const loadProjectRows = async (firebase: PublicClient) => {
@@ -677,6 +702,8 @@ const mapHero = (
   if (!row) return emptyPublishedContent().hero;
 
   return {
+    openingLine: readText(row.opening_line),
+    openingButton: readText(row.opening_button),
     eyebrow: readText(row.eyebrow),
     title: readText(row.title),
     subtitle: readText(row.subtitle),
@@ -688,6 +715,21 @@ const mapHero = (
     secondaryCtaHref: readText(row.secondary_cta_href),
   };
 };
+
+const readScene = (value: unknown): SceneId | undefined =>
+  isSceneId(value) ? value : undefined;
+
+const mapStory = (result: PublicQueryResult): PortfolioContent["story"] =>
+  sortByOrder(result.rows)
+    .map((row) => ({
+      scene: readScene(row.scene) ?? "sky",
+      place: readText(row.place),
+      title: readText(row.title),
+      text: readText(row.body),
+      linkLabel: readText(row.link_label),
+      linkUrl: readText(row.link_url),
+    }))
+    .filter(({ place, title, text }) => place && title && text);
 
 const mapAbout = (
   result: PublicQueryResult,
@@ -775,6 +817,7 @@ const mapPages = (
     return {
       id: readText(row.id),
       pageKey: readText(row.page_key),
+      scene: readScene(row.scene),
       title: readText(row.title),
       slug: readText(row.slug),
       seoTitle: readText(row.seo_title),
@@ -1001,6 +1044,7 @@ const mapProjects = (
       tools: readStringArray(row.tools),
       type: readText(row.type),
       role: readText(row.role),
+      scene: readScene(row.scene),
       githubUrl: readText(row.github_url),
       linkedinUrl: readText(row.linkedin_url),
       featured: row.featured === true,
@@ -1014,6 +1058,7 @@ const mapProjects = (
         row.projects_page_order ?? row.sort_order ?? index,
       ),
       demoUrl: readText(row.demo_url),
+      extraLinks: readLinks(row.extra_links),
       repositoryUrl: readText(row.github_url),
       seoTitle: readText(row.seo_title),
       seoDescription: readText(row.seo_description),
@@ -1264,6 +1309,7 @@ sortByOrder(career.skills.rows).forEach((row) => {
     ...content,
     profile,
     hero,
+    story: mapStory(presentation.story),
     about,
     skillCategories,
     projects,
@@ -1275,6 +1321,7 @@ sortByOrder(career.skills.rows).forEach((row) => {
       startDate: readText(row.start_date),
       endDate: readText(row.end_date),
       status: readText(row.status),
+      description: readText(row.description),
       location: readText(row.location),
       sortOrder: Number(row.sort_order ?? index),
     })),

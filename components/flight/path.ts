@@ -1,11 +1,11 @@
 import { MathUtils, Matrix4, Vector3 } from "three";
 
 import {
-  type PageScene,
+  pageShots,
   type Stop,
-  stops,
   uprightViews,
   type View,
+  type WorldId,
 } from "./route";
 
 export type Pose = { eye: Vector3; look: Vector3; fov: number };
@@ -37,15 +37,21 @@ const poseOf = (stop: Stop, view: View, back: number): Pose => {
 const numbers = ({ eye, look, fov }: Pose) => [...eye, ...look, fov];
 
 /** Camera position of a page that stays at one place. */
-export const pagePose = (
-  stop: Stop,
-  scene: PageScene,
-  tall: boolean,
-  aspect: number,
-) => poseOf(stop, tall ? scene.tall : scene.wide, tall ? 1 : stepBack(aspect));
+export const pagePose = (stop: Stop, tall: boolean, aspect: number) => {
+  const shot = pageShots[stop.scene as WorldId];
+  return poseOf(
+    stop,
+    tall ? shot.tall : shot.wide,
+    tall ? 1 : stepBack(aspect),
+  );
+};
 
 /** All camera positions of the trip, with the way from one world to the next. */
-export const planPath = (tall: boolean, aspect: number): Key[] => {
+export const planPath = (
+  stops: Stop[],
+  tall: boolean,
+  aspect: number,
+): Key[] => {
   const viewsOf = (stop: Stop) => (tall ? uprightViews(stop) : stop.views);
   const keys: Key[] = [];
 

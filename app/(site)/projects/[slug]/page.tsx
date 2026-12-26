@@ -113,7 +113,7 @@ export default async function ProjectPage({ params }: PageProps) {
         title={name}
         detail={detail}
         lead={project.description}
-        scene={sceneForProject(project.slug)}
+        scene={sceneForProject(project)}
       >
         <ProjectActions project={project} />
       </PageHead>
@@ -146,7 +146,7 @@ export default async function ProjectPage({ params }: PageProps) {
           }}
         >
           <WorldPicture
-            scene={sceneForProject(next.slug)}
+            scene={sceneForProject(next)}
             sizes="(min-width: 60rem) 24vw, 60vw"
           />
           <span>
@@ -171,6 +171,9 @@ function ProjectActions({ project }: { project: ProjectContent }) {
       [project.demoUrl, "Open the demo", "project_demo_click"],
       [project.githubUrl, "See the code", "project_repository_click"],
       [project.linkedinUrl, "See the LinkedIn post", "project_cta_click"],
+      ...(project.extraLinks ?? []).map(
+        ({ url, label }) => [url, label, "project_cta_click"] as const,
+      ),
     ] as const
   ).filter(([href]) => href);
   if (links.length === 0) return null;
@@ -179,7 +182,7 @@ function ProjectActions({ project }: { project: ProjectContent }) {
     <p className="actions">
       {links.map(([href, label, event], index) => (
         <TrackedLink
-          key={label}
+          key={href}
           href={href as string}
           target="_blank"
           rel="noreferrer noopener"
@@ -199,11 +202,12 @@ function ProjectActions({ project }: { project: ProjectContent }) {
 }
 
 function Facts({ project }: { project: ProjectContent }) {
-  const tools = project.tools?.length ? project.tools : project.tags;
   const facts = [
     ["Role", project.role?.trim()],
     ["Type", project.type?.trim().replaceAll(" · ", ", ")],
-    ["Tools", tools.join(", ")],
+    project.tools?.length
+      ? ["Tools", project.tools.join(", ")]
+      : ["Topics", project.tags.join(", ")],
   ].filter((fact): fact is [string, string] => Boolean(fact[1]));
   if (facts.length === 0) return null;
 

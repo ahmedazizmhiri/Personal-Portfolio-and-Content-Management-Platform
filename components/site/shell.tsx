@@ -9,6 +9,7 @@ import { Header } from "@/components/site/header";
 import { ImageFallbackController } from "@/components/site/image-fallback-controller";
 import { getPortfolioContent } from "@/lib/cms";
 import { siteGraph } from "@/lib/seo/schema";
+import { getStory } from "@/lib/story";
 
 import "@/app/(site)/site.css";
 
@@ -16,8 +17,8 @@ const analyticsEnabled = process.env.VERCEL_ENV === "production";
 
 /** Everything the public pages share: header, footer and the 3D sky behind them. */
 export async function SiteShell({ children }: PropsWithChildren) {
-  const { profile, navLinks, socialLinks, experience, education } =
-    await getPortfolioContent();
+  const content = await getPortfolioContent();
+  const { profile, navLinks, socialLinks, experience, education } = content;
 
   return (
     <div className="site">
@@ -33,7 +34,7 @@ export async function SiteShell({ children }: PropsWithChildren) {
           data={siteGraph(profile, socialLinks, { experience, education })}
         />
         <Header name={profile.name} navLinks={navLinks} />
-        <FlightCanvas />
+        <FlightCanvas scenes={getStory(content).scenes} />
         {children}
         <Footer
           profile={profile}

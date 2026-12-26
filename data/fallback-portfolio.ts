@@ -15,6 +15,8 @@ const fallbackProfile: PortfolioContent["profile"] = {
 export const fallbackPortfolioContent: PortfolioContent = {
   profile: fallbackProfile,
   hero: {
+    openingLine: "",
+    openingButton: "",
     eyebrow: "Hotels · Travel Agencies · Data · Automation",
     title: fallbackProfile.name,
     subtitle: "Digital Transformation for Travel & Tourism",
@@ -25,6 +27,7 @@ export const fallbackPortfolioContent: PortfolioContent = {
     secondaryCtaLabel: "Get my CV",
     secondaryCtaHref: "/resume",
   },
+  story: [],
   about: {
     title:
       "I turn the daily problems of hotels and travel agencies into digital projects people use.",

@@ -1,1072 +1,334 @@
 "use client";
 
-import {
-  useMemo,
-  useState,
-} from "react";
-
-import {
-  FiPlus,
-  FiSave,
-  FiTrash2,
-} from "react-icons/fi";
+import { useState } from "react";
+import { FiPlus, FiSave, FiTrash2 } from "react-icons/fi";
 
 import {
   adminApiError,
   adminFetch,
+  messageOf,
   readJsonObject,
+  saveOrder,
 } from "@/components/admin/admin-api";
-
+import {
+  buttonClass,
+  dangerClass,
+  mainButtonClass,
+} from "@/components/admin/admin-buttons";
 import {
   type CmsField,
   CmsFieldInput,
   imageMimeTypes,
 } from "@/components/admin/cms-field-input";
-
+import { imageAccept } from "@/components/admin/content-sections";
+import { MoveButtons } from "@/components/admin/content-list";
 import type {
   ProjectWorkspaceMedia,
-  ProjectWorkspaceMediaType,
   ProjectWorkspaceSection,
 } from "@/lib/projects/project-workspace-types";
 
-type MediaDraft = {
-  project_section_id:
-    | string
-    | null;
+type Draft = Pick<
+  ProjectWorkspaceMedia,
+  | "project_section_id"
+  | "media_url"
+  | "alt_text"
+  | "media_type"
+  | "display_order"
+  | "is_visible"
+> & { caption: string };
 
-  media_url: string;
+const cardClass = "rounded-xl border border-white/10 bg-white/5 p-5";
 
-  alt_text: string;
-
-  caption: string;
-
-  media_type:
-    ProjectWorkspaceMediaType;
-
-  display_order: number;
-
-  is_visible: boolean;
-};
-
-const inputClass =
-  "min-h-11 w-full rounded-lg border border-white/10 bg-[#151030] px-3 py-2.5 text-white outline-none transition focus:border-cyan-300/60";
-
-const textareaClass =
-  `${inputClass} min-h-28 resize-y`;
-
-const imageField: CmsField = {
-  key: "media_url",
-
-  label: "Image asset",
-
-  kind: "asset-image",
-
-  bucket:
-    "project-images",
-
-  accept:
-    ".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp",
-
-  allowedMimeTypes:
-    imageMimeTypes,
-};
-
-const toDraft = (
-  item:
-    ProjectWorkspaceMedia,
-): MediaDraft => ({
-  project_section_id:
-    item.project_section_id,
-
-  media_url:
-    item.media_url,
-
-  alt_text:
-    item.alt_text,
-
-  caption:
-    item.caption ?? "",
-
-  media_type:
-    item.media_type,
-
-  display_order:
-    item.display_order,
-
-  is_visible:
-    item.is_visible,
-});
-
-const blankDraft = (
-  displayOrder: number,
-): MediaDraft => ({
-  project_section_id:
-    null,
-
+const emptyDraft = (order: number): Draft => ({
+  project_section_id: null,
   media_url: "",
-
   alt_text: "",
-
   caption: "",
-
-  media_type:
-    "image",
-
-  display_order:
-    displayOrder,
-
-  is_visible:
-    true,
+  media_type: "image",
+  display_order: order,
+  is_visible: true,
 });
 
-const sortMedia = (
-  items:
-    ProjectWorkspaceMedia[],
-) =>
-  [...items].sort(
-    (
-      left,
-      right,
-    ) =>
-      left.display_order -
-        right.display_order ||
-      left.id.localeCompare(
-        right.id,
-      ),
+const draftOf = (item: ProjectWorkspaceMedia): Draft => ({
+  project_section_id: item.project_section_id,
+  media_url: item.media_url,
+  alt_text: item.alt_text,
+  caption: item.caption ?? "",
+  media_type: item.media_type,
+  display_order: item.display_order,
+  is_visible: item.is_visible,
+});
+
+const inOrder = (media: ProjectWorkspaceMedia[]) =>
+  [...media].sort(
+    (left, right) =>
+      left.display_order - right.display_order ||
+      left.id.localeCompare(right.id),
   );
 
-const sectionSupportsMedia = (
-  section:
-    ProjectWorkspaceSection,
-) =>
-  !section.is_archived &&
-  (
-    section.definition
-      ?.supports_media ===
-      true ||
-    (
-      !section.definition &&
-      section.section_type ===
-        "media_gallery"
-    )
-  );
+const fieldsFor = (
+  draft: Draft,
+  sections: ProjectWorkspaceSection[],
+): CmsField[] => [
+  {
+    key: "media_type",
+    label: "Kind",
+    kind: "select",
+    required: true,
+    options: [
+      { label: "Picture", value: "image" },
+      { label: "Video", value: "video" },
+      { label: "Document", value: "document" },
+    ],
+  },
+  {
+    key: "project_section_id",
+    label: "Place on the page",
+    kind: "select",
+    emptyLabel: "At the end of the page",
+    options: sections.map(({ id, title }) => ({ label: title, value: id })),
+  },
+  draft.media_type === "image"
+    ? {
+        key: "media_url",
+        label: "Picture",
+        kind: "asset-image",
+        bucket: "project-images",
+        accept: imageAccept,
+        allowedMimeTypes: imageMimeTypes,
+        required: true,
+      }
+    : {
+        key: "media_url",
+        label: "Address of the file",
+        kind: "external-url",
+        required: true,
+        placeholder: "https://...",
+        helpText: "Videos and documents are linked, not uploaded.",
+      },
+  {
+    key: "alt_text",
+    label: "What it shows",
+    required: true,
+    helpText: "For people who cannot see it, and for search engines.",
+    example: "The home page of the media library, with photos of 16 hotels",
+  },
+  { key: "caption", label: "Caption", kind: "textarea" },
+  { key: "is_visible", label: "Show on the site", kind: "checkbox" },
+];
 
+/** Pictures, videos and documents on the page of a project. */
 export function ProjectMediaManager({
   projectId,
-  initialMedia,
+  media,
   sections,
-  onCountChange,
+  onChange,
 }: {
   projectId: string;
-
-  initialMedia:
-    ProjectWorkspaceMedia[];
-
-  sections:
-    ProjectWorkspaceSection[];
-
-  onCountChange?: (
-    count: number,
-  ) => void;
+  media: ProjectWorkspaceMedia[];
+  sections: ProjectWorkspaceSection[];
+  onChange: (media: ProjectWorkspaceMedia[]) => void;
 }) {
-  const [
-    media,
-    setMedia,
-  ] = useState(
-    () =>
-      sortMedia(
-        initialMedia,
-      ),
-  );
+  const items = inOrder(media);
+  const places = sections.filter((section) => !section.is_archived);
+  const [status, setStatus] = useState("");
+  const [added, setAdded] = useState(0);
 
-  const initialOrder =
-    media.length > 0
-      ? Math.max(
-          ...media.map(
-            (item) =>
-              item.display_order,
-          ),
-        ) + 10
-      : 10;
-
-  const [
-    createDraft,
-    setCreateDraft,
-  ] = useState<MediaDraft>(
-    () =>
-      blankDraft(
-        initialOrder,
-      ),
-  );
-
-  const [
-    creating,
-    setCreating,
-  ] = useState(false);
-
-  const [
-    createStatus,
-    setCreateStatus,
-  ] = useState("");
-
-  const eligibleSections =
-    useMemo(
-      () =>
-        sections.filter(
-          sectionSupportsMedia,
-        ),
-      [sections],
-    );
-
-  const createMedia =
-    async () => {
-      if (creating) {
-        return;
-      }
-
-      setCreating(true);
-
-      setCreateStatus(
-        "Adding project media...",
-      );
-
-      try {
-        const response =
-          await adminFetch(
-            `/api/admin/projects/${projectId}/media`,
-            {
-              method: "POST",
-
-              headers: {
-                "Content-Type":
-                  "application/json",
-              },
-
-              body:
-                JSON.stringify({
-                  values:
-                    createDraft,
-                }),
-            },
-          );
-
-        const data =
-          await readJsonObject(
-            response,
-          );
-
-        const saved =
-          data.row &&
-          typeof data.row ===
-            "object" &&
-          !Array.isArray(
-            data.row,
-          )
-            ? data.row as
-                unknown as
-                ProjectWorkspaceMedia
-            : null;
-
-        if (
-          !response.ok ||
-          data.ok !== true ||
-          !saved
-        ) {
-          setCreateStatus(
-            adminApiError(
-              data,
-            ),
-          );
-
-          return;
-        }
-
-        const next =
-          sortMedia([
-            ...media,
-            saved,
-          ]);
-
-        setMedia(next);
-
-        onCountChange?.(
-          next.length,
-        );
-
-        setCreateDraft(
-          blankDraft(
-            saved.display_order +
-              10,
-          ),
-        );
-
-        setCreateStatus(
-          "Media added.",
-        );
-      } catch {
-        setCreateStatus(
-          "The media item could not be added.",
-        );
-      } finally {
-        setCreating(
-          false,
-        );
-      }
-    };
-
-  const replaceMedia = (
-    saved:
-      ProjectWorkspaceMedia,
+  /** Returns the stored item, or null after a removal. */
+  const send = async (
+    method: "POST" | "PATCH" | "DELETE",
+    body: Record<string, unknown>,
   ) => {
-    setMedia(
-      (current) =>
-        sortMedia(
-          current.map(
-            (item) =>
-              item.id ===
-              saved.id
-                ? saved
-                : item,
-          ),
-        ),
-    );
+    const response = await adminFetch(
+      `/api/admin/projects/${projectId}/media`,
+      {
+        method,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      },
+    ).catch(() => {
+      throw new Error("The change could not be sent. Please try again.");
+    });
+    const data = await readJsonObject(response);
+    if (!response.ok || data.ok !== true) throw new Error(adminApiError(data));
+    return data.row as ProjectWorkspaceMedia | null;
   };
 
-  const removeMedia = (
-    id: string,
-  ) => {
-    setMedia(
-      (current) => {
-        const next =
-          current.filter(
-            (item) =>
-              item.id !== id,
-          );
-
-        onCountChange?.(
-          next.length,
-        );
-
-        return next;
-      },
-    );
+  const move = async (index: number, step: -1 | 1) => {
+    const ids = items.map(({ id }) => id);
+    [ids[index], ids[index + step]] = [ids[index + step], ids[index]];
+    setStatus("Moving...");
+    try {
+      const rows = await saveOrder<ProjectWorkspaceMedia>("project_media", ids);
+      const moved = new Map(rows.map((row) => [row.id, row]));
+      onChange(items.map((item) => moved.get(item.id) ?? item));
+      setStatus("Order saved.");
+    } catch (error) {
+      setStatus(messageOf(error));
+    }
   };
 
   return (
     <div className="mt-5 grid gap-5">
-      <section className="rounded-xl border border-white/10 bg-white/5 p-5">
-        <div>
-          <h2 className="text-xl font-semibold text-white">
-            Media Manager
-          </h2>
-
-          <p className="mt-2 max-w-3xl text-sm leading-6 text-gray-400">
-            Images can be uploaded
-            through the existing
-            secure Media Library.
-            Videos and documents use
-            external HTTPS URLs in
-            this wave.
-          </p>
-        </div>
-
-        <div className="mt-6 rounded-xl border border-cyan-300/15 bg-cyan-300/[0.04] p-5">
-          <h3 className="font-semibold text-white">
-            Add media
-          </h3>
-
-          <MediaFields
-            draft={
-              createDraft
-            }
-            sections={
-              eligibleSections
-            }
-            onChange={
-              setCreateDraft
-            }
-          />
-
-          <button
-            type="button"
-            onClick={() =>
-              void createMedia()
-            }
-            disabled={
-              creating
-            }
-            className="mt-5 inline-flex min-h-11 items-center gap-2 rounded-lg border border-cyan-300/20 bg-cyan-300/10 px-4 py-2 text-sm font-medium text-cyan-100 hover:bg-cyan-300/15 disabled:opacity-60"
-          >
-            <FiPlus
-              aria-hidden="true"
-            />
-
-            {creating
-              ? "Adding..."
-              : "Add media"}
-          </button>
-
-          <p
-            aria-live="polite"
-            className="mt-3 min-h-5 text-sm text-cyan-100"
-          >
-            {
-              createStatus
-            }
-          </p>
-        </div>
-      </section>
-
-      <section className="rounded-xl border border-white/10 bg-white/5 p-5">
-        <div>
-          <h2 className="text-xl font-semibold text-white">
-            Project media
-          </h2>
-
-          <p className="mt-1 text-sm text-gray-400">
-            {media.length}{" "}
-            media item
-            {media.length ===
-            1
-              ? ""
-              : "s"}
-          </p>
-        </div>
-
-        <div className="mt-5 grid gap-5">
-          {media.map(
-            (item) => (
-              <MediaEditor
-                key={
-                  item.id
-                }
-                projectId={
-                  projectId
-                }
-                item={
-                  item
-                }
-                sections={
-                  eligibleSections
-                }
-                onSaved={
-                  replaceMedia
-                }
-                onDeleted={
-                  removeMedia
-                }
-              />
-            ),
+      <section className={cardClass}>
+        <h2 className="text-xl font-semibold text-white">
+          Pictures and files of the page
+        </h2>
+        <p className="mt-2 max-w-3xl text-sm leading-6 text-gray-400">
+          Each one stands in a section of the page, or at its end.
+        </p>
+        <p className="mt-2 text-sm text-cyan-100" aria-live="polite">
+          {status}
+        </p>
+        <MediaForm
+          // An empty form for the next picture, once one is added.
+          key={`new-${added}`}
+          initial={emptyDraft(
+            Math.max(-10, ...items.map(({ display_order }) => display_order)) +
+              10,
           )}
-
-          {media.length ===
-            0 && (
-            <p className="rounded-lg border border-dashed border-white/10 p-8 text-center text-sm text-gray-500">
-              No project media
-              yet.
-            </p>
-          )}
-        </div>
-      </section>
-    </div>
-  );
-}
-
-function MediaEditor({
-  projectId,
-  item,
-  sections,
-  onSaved,
-  onDeleted,
-}: {
-  projectId: string;
-
-  item:
-    ProjectWorkspaceMedia;
-
-  sections:
-    ProjectWorkspaceSection[];
-
-  onSaved: (
-    item:
-      ProjectWorkspaceMedia,
-  ) => void;
-
-  onDeleted: (
-    id: string,
-  ) => void;
-}) {
-  const [
-    draft,
-    setDraft,
-  ] = useState<MediaDraft>(
-    () =>
-      toDraft(item),
-  );
-
-  const [
-    status,
-    setStatus,
-  ] = useState("");
-
-  const [
-    saving,
-    setSaving,
-  ] = useState(false);
-
-  const [
-    deleting,
-    setDeleting,
-  ] = useState(false);
-
-  const dirty =
-    JSON.stringify(
-      draft,
-    ) !==
-    JSON.stringify(
-      toDraft(item),
-    );
-
-  const save =
-    async () => {
-      if (
-        saving ||
-        deleting ||
-        !dirty
-      ) {
-        return;
-      }
-
-      setSaving(true);
-
-      setStatus(
-        "Saving media...",
-      );
-
-      try {
-        const response =
-          await adminFetch(
-            `/api/admin/projects/${projectId}/media`,
-            {
-              method:
-                "PATCH",
-
-              headers: {
-                "Content-Type":
-                  "application/json",
-              },
-
-              body:
-                JSON.stringify({
-                  id:
-                    item.id,
-
-                  expectedUpdatedAt:
-                    item.updated_at,
-
-                  values:
-                    draft,
-                }),
-            },
-          );
-
-        const data =
-          await readJsonObject(
-            response,
-          );
-
-        const saved =
-          data.row &&
-          typeof data.row ===
-            "object" &&
-          !Array.isArray(
-            data.row,
-          )
-            ? data.row as
-                unknown as
-                ProjectWorkspaceMedia
-            : null;
-
-        if (
-          !response.ok ||
-          data.ok !== true ||
-          !saved
-        ) {
-          setStatus(
-            adminApiError(
-              data,
-            ),
-          );
-
-          return;
-        }
-
-        setDraft(
-          toDraft(
-            saved,
-          ),
-        );
-
-        onSaved(
-          saved,
-        );
-
-        setStatus(
-          "Media saved.",
-        );
-      } catch {
-        setStatus(
-          "The media item could not be saved.",
-        );
-      } finally {
-        setSaving(
-          false,
-        );
-      }
-    };
-
-  const remove =
-    async () => {
-      if (
-        saving ||
-        deleting
-      ) {
-        return;
-      }
-
-      if (
-        !window.confirm(
-          "Remove this media record from the project? The underlying uploaded file will NOT be deleted.",
-        )
-      ) {
-        return;
-      }
-
-      setDeleting(true);
-
-      setStatus(
-        "Removing media...",
-      );
-
-      try {
-        const response =
-          await adminFetch(
-            `/api/admin/projects/${projectId}/media`,
-            {
-              method:
-                "DELETE",
-
-              headers: {
-                "Content-Type":
-                  "application/json",
-              },
-
-              body:
-                JSON.stringify({
-                  id:
-                    item.id,
-
-                  expectedUpdatedAt:
-                    item.updated_at,
-                }),
-            },
-          );
-
-        const data =
-          await readJsonObject(
-            response,
-          );
-
-        if (
-          !response.ok ||
-          data.ok !== true
-        ) {
-          setStatus(
-            adminApiError(
-              data,
-            ),
-          );
-
-          return;
-        }
-
-        onDeleted(
-          item.id,
-        );
-      } catch {
-        setStatus(
-          "The media item could not be removed.",
-        );
-      } finally {
-        setDeleting(
-          false,
-        );
-      }
-    };
-
-  return (
-    <article className="rounded-xl border border-white/10 bg-black/10 p-5">
-      <MediaFields
-        draft={
-          draft
-        }
-        sections={
-          sections
-        }
-        onChange={
-          setDraft
-        }
-      />
-
-      <div className="mt-5 flex flex-wrap gap-2">
-        <button
-          type="button"
-          onClick={() =>
-            void save()
-          }
-          disabled={
-            saving ||
-            deleting ||
-            !dirty
-          }
-          className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-cyan-300/20 bg-cyan-300/10 px-4 py-2 text-sm text-cyan-100 hover:bg-cyan-300/15 disabled:opacity-50"
-        >
-          <FiSave
-            aria-hidden="true"
-          />
-
-          {saving
-            ? "Saving..."
-            : "Save media"}
-        </button>
-
-        <button
-          type="button"
-          onClick={() =>
-            void remove()
-          }
-          disabled={
-            saving ||
-            deleting
-          }
-          className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-red-300/20 bg-red-500/10 px-4 py-2 text-sm text-red-100 hover:bg-red-500/20 disabled:opacity-50"
-        >
-          <FiTrash2
-            aria-hidden="true"
-          />
-
-          {deleting
-            ? "Removing..."
-            : "Remove media"}
-        </button>
-
-        {dirty && (
-          <span className="inline-flex items-center rounded-full bg-amber-500/10 px-3 py-1 text-xs text-amber-100">
-            Unsaved
-          </span>
-        )}
-      </div>
-
-      <p
-        aria-live="polite"
-        className="mt-3 min-h-5 text-sm text-cyan-100"
-      >
-        {status}
-      </p>
-    </article>
-  );
-}
-
-function MediaFields({
-  draft,
-  sections,
-  onChange,
-}: {
-  draft:
-    MediaDraft;
-
-  sections:
-    ProjectWorkspaceSection[];
-
-  onChange: (
-    draft:
-      MediaDraft,
-  ) => void;
-}) {
-  const setField = <
-    Key extends
-      keyof MediaDraft,
-  >(
-    key: Key,
-    value:
-      MediaDraft[Key],
-  ) => {
-    onChange({
-      ...draft,
-      [key]: value,
-    });
-  };
-
-  return (
-    <div className="mt-5 grid gap-4 md:grid-cols-2">
-      <label className="grid gap-2 text-sm text-gray-300">
-        <span>
-          Media type
-        </span>
-
-        <select
-          value={
-            draft.media_type
-          }
-          onChange={(
-            event,
-          ) => {
-            const next =
-              event.target
-                .value as
-                ProjectWorkspaceMediaType;
-
-            onChange({
-              ...draft,
-
-              media_type:
-                next,
-
-              media_url:
-                next ===
-                draft.media_type
-                  ? draft.media_url
-                  : "",
-            });
+          sections={places}
+          onSave={async (values) => {
+            const row = await send("POST", { values });
+            if (row) onChange([...items, row]);
+            setAdded(added + 1);
+            setStatus("Added.");
           }}
-          className={
-            inputClass
-          }
+        />
+      </section>
+
+      {items.map((item, index) => (
+        <section
+          key={item.id}
+          className={cardClass}
+          aria-label={item.alt_text}
         >
-          <option value="image">
-            Image
-          </option>
-
-          <option value="video">
-            Video
-          </option>
-
-          <option value="document">
-            Document
-          </option>
-        </select>
-      </label>
-
-      <label className="grid gap-2 text-sm text-gray-300">
-        <span>
-          Case Study section
-        </span>
-
-        <select
-          value={
-            draft.project_section_id ??
-            ""
-          }
-          onChange={(
-            event,
-          ) =>
-            setField(
-              "project_section_id",
-              event.target
-                .value ||
-                null,
-            )
-          }
-          className={
-            inputClass
-          }
-        >
-          <option value="">
-            Project-level /
-            unattached
-          </option>
-
-          {sections.map(
-            (section) => (
-              <option
-                key={
-                  section.id
+          <MediaForm
+            initial={draftOf(item)}
+            sections={places}
+            isStored
+            onSave={async (values) => {
+              const row = await send("PATCH", {
+                id: item.id,
+                expectedUpdatedAt: item.updated_at,
+                values,
+              });
+              if (!row) return;
+              onChange(
+                items.map((other) => (other.id === row.id ? row : other)),
+              );
+            }}
+          >
+            <MoveButtons
+              title={item.alt_text}
+              first={index === 0}
+              last={index === items.length - 1}
+              onMove={(step) => void move(index, step)}
+            />
+            <button
+              type="button"
+              className={dangerClass}
+              aria-label={`Remove ${item.alt_text}`}
+              onClick={async () => {
+                const isSure = window.confirm(
+                  "Remove it from this project? The file stays in the media library.",
+                );
+                if (!isSure) return;
+                try {
+                  await send("DELETE", {
+                    id: item.id,
+                    expectedUpdatedAt: item.updated_at,
+                  });
+                  onChange(items.filter(({ id }) => id !== item.id));
+                  setStatus("Removed.");
+                } catch (error) {
+                  setStatus(messageOf(error));
                 }
-                value={
-                  section.id
-                }
-              >
-                {
-                  section.title
-                }
-              </option>
-            ),
-          )}
-        </select>
-      </label>
-
-      {draft.media_type ===
-      "image" ? (
-        <CmsFieldInput
-          field={
-            imageField
-          }
-          value={
-            draft.media_url
-          }
-          request={
-            adminFetch
-          }
-          onChange={(
-            value,
-          ) =>
-            setField(
-              "media_url",
-              typeof value ===
-                "string"
-                ? value
-                : "",
-            )
-          }
-        />
-      ) : (
-        <label className="grid gap-2 text-sm text-gray-300 md:col-span-2">
-          <span>
-            External HTTPS URL
-          </span>
-
-          <input
-            type="url"
-            value={
-              draft.media_url
-            }
-            onChange={(
-              event,
-            ) =>
-              setField(
-                "media_url",
-                event.target
-                  .value,
-              )
-            }
-            placeholder="https://..."
-            className={
-              inputClass
-            }
-          />
-
-          <span className="text-xs text-gray-500">
-            Secure upload for
-            video/document is
-            intentionally not
-            enabled in Wave
-            2C-B.
-          </span>
-        </label>
-      )}
-
-      <label className="grid gap-2 text-sm text-gray-300 md:col-span-2">
-        <span>
-          Accessible label /
-          alt text
-        </span>
-
-        <input
-          value={
-            draft.alt_text
-          }
-          onChange={(
-            event,
-          ) =>
-            setField(
-              "alt_text",
-              event.target
-                .value,
-            )
-          }
-          maxLength={
-            500
-          }
-          className={
-            inputClass
-          }
-        />
-      </label>
-
-      <label className="grid gap-2 text-sm text-gray-300 md:col-span-2">
-        <span>
-          Caption
-        </span>
-
-        <textarea
-          value={
-            draft.caption
-          }
-          onChange={(
-            event,
-          ) =>
-            setField(
-              "caption",
-              event.target
-                .value,
-            )
-          }
-          maxLength={
-            2000
-          }
-          className={
-            textareaClass
-          }
-        />
-      </label>
-
-      <label className="grid gap-2 text-sm text-gray-300">
-        <span>
-          Display order
-        </span>
-
-        <input
-          type="number"
-          value={
-            draft.display_order
-          }
-          onChange={(
-            event,
-          ) =>
-            setField(
-              "display_order",
-              Number(
-                event.target
-                  .value,
-              ),
-            )
-          }
-          className={
-            inputClass
-          }
-        />
-      </label>
-
-      <label className="flex items-center gap-3 self-end pb-3 text-sm text-gray-300">
-        <input
-          type="checkbox"
-          checked={
-            draft.is_visible
-          }
-          onChange={(
-            event,
-          ) =>
-            setField(
-              "is_visible",
-              event.target
-                .checked,
-            )
-          }
-          className="h-5 w-5 accent-cyan-400"
-        />
-
-        Visible
-      </label>
+              }}
+            >
+              <FiTrash2 aria-hidden="true" />
+              Remove
+            </button>
+          </MediaForm>
+        </section>
+      ))}
     </div>
+  );
+}
+
+function MediaForm({
+  initial,
+  sections,
+  isStored = false,
+  onSave,
+  children,
+}: React.PropsWithChildren<{
+  initial: Draft;
+  sections: ProjectWorkspaceSection[];
+  isStored?: boolean;
+  onSave: (values: Draft) => Promise<void>;
+}>) {
+  const [draft, setDraft] = useState(initial);
+  const [status, setStatus] = useState("");
+  const [busy, setBusy] = useState(false);
+  // The order can change while the form is open.
+  const values = { ...draft, display_order: initial.display_order };
+  const isChanged = JSON.stringify(values) !== JSON.stringify(initial);
+
+  const change = (key: string, value: unknown) =>
+    setDraft((current) => ({
+      ...current,
+      [key]: key === "project_section_id" ? value || null : value,
+      // A picture and a link do not fit into the same field.
+      ...(key === "media_type" ? { media_url: "" } : {}),
+    }));
+
+  return (
+    <form
+      className="mt-4"
+      onSubmit={async (event) => {
+        event.preventDefault();
+        setBusy(true);
+        setStatus("Saving...");
+        try {
+          await onSave(values);
+          setStatus("Saved.");
+        } catch (error) {
+          setStatus(messageOf(error, fieldsFor(draft, sections)));
+        } finally {
+          setBusy(false);
+        }
+      }}
+    >
+      <div className="grid gap-4 md:grid-cols-2">
+        {fieldsFor(draft, sections).map((field) => (
+          <CmsFieldInput
+            key={`${field.key}-${field.kind}`}
+            field={field}
+            value={draft[field.key as keyof Draft]}
+            request={adminFetch}
+            onChange={(value) => change(field.key, value)}
+          />
+        ))}
+      </div>
+      <div className="mt-5 flex flex-wrap items-center gap-2">
+        <button
+          type="submit"
+          className={isStored ? buttonClass : mainButtonClass}
+          disabled={busy || !isChanged}
+        >
+          {isStored ? (
+            <FiSave aria-hidden="true" />
+          ) : (
+            <FiPlus aria-hidden="true" />
+          )}
+          {isStored ? "Save" : "Add to the page"}
+        </button>
+        {children}
+        <p className="text-sm text-cyan-100" aria-live="polite">
+          {status}
+        </p>
+      </div>
+    </form>
   );
 }

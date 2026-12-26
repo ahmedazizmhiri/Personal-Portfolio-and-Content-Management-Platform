@@ -1,17 +1,19 @@
+import type { SceneId } from "@/components/flight/route";
 import { DeferredContactForm } from "@/components/site/deferred-contact-form";
 import { PageHead } from "@/components/site/page-head";
 import { SocialLink } from "@/components/site/social-link";
 import type { ProfileContent, SocialLinkContent } from "@/lib/cms-types";
-import { sceneForPage } from "@/lib/scenes";
 import { groupSocialLinksForLocation } from "@/lib/social-links";
 
-/** The form beside the Earth. */
+/** The form beside a world. */
 export function Contact({
+  scene,
   title,
   lead,
   profile,
   socialLinks,
 }: {
+  scene: SceneId;
   title: string;
   lead: string;
   profile: ProfileContent;
@@ -23,7 +25,7 @@ export function Contact({
   );
 
   return (
-    <PageHead title={title} lead={lead} scene={sceneForPage("contact")}>
+    <PageHead title={title} lead={lead} scene={scene}>
       <ul className="contact-links">
         {[...primary, ...freelance].map((link) => (
           <li key={link.slug}>

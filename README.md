@@ -6,7 +6,7 @@
 [![Firebase](https://img.shields.io/badge/Firebase-CMS%20%26%20Auth-FFCA28?style=for-the-badge&logo=firebase&logoColor=black)](https://firebase.google.com/)
 [![Vercel](https://img.shields.io/badge/Deployed%20on-Vercel-000000?style=for-the-badge&logo=vercel)](https://vercel.com/)
 
-The portfolio of **Ahmed Aziz Mhiri**, Digital Transformation Project Manager in travel and tourism, and the content-management platform behind it. The home page is a 3D flight with eight stops that tells his story.
+The portfolio of **Ahmed Aziz Mhiri**, Digital Transformation Project Manager in travel and tourism, and the content-management platform behind it. The home page is a 3D flight that tells his story.
 
 > **I love tourism. I build the digital side of it.**
 
@@ -155,18 +155,18 @@ loading a new page.
 
 | Where | What |
 | --- | --- |
-| `components/flight/route.ts` | The stops, the camera positions and the scene of every page |
+| `components/flight/route.ts` | Lays out the stops and the camera positions for any story |
 | `components/flight/flight.ts` | The engine: camera, light, loading, quality for slow devices |
 | `components/flight/flight-canvas.tsx` | The canvas that stays while pages change |
-| `components/site/story.tsx`, `data/story.ts` | The chapters and their texts |
-| `lib/scenes.ts` | Which project has which world |
+| `components/site/story.tsx`, `data/story.ts` | The chapters, and the built-in story |
+| `lib/scenes.ts` | The worlds, and which project and page has which |
 | `public/flight/v1` | Models, clouds and still images |
 | `design/flight` | The workshop: how the worlds are drawn and built |
 
-**Change the texts in the CMS:** add a *Custom cards* block with the *flight*
-layout to the Home page, with one card per stop in the order of the route. Title,
-description and link of a card replace those of the stop, and the subtitle
-replaces its name on the route. Stops without a card keep their text.
+**Change it in the CMS:** *Home story* edits, adds, sorts and hides the chapters,
+and the flight is laid out for as many as there are. Projects and pages choose
+their world in the same way. `data/story.ts` is the story the site tells before
+the CMS has one. The [owner guide](docs/CMS_OWNER_GUIDE.md) explains the rest.
 
 Visitors who ask their system for less motion, save data, or have no graphics
 card get the same story as full-screen pictures. A button in the header stops the

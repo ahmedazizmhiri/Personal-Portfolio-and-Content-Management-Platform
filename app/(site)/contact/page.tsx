@@ -8,6 +8,7 @@ import { CmsPageSections } from "@/components/site/page-sections";
 import { Breadcrumbs } from "@/components/seo/breadcrumbs";
 import { getPortfolioContent } from "@/lib/cms";
 import { resolveCmsPageRoute } from "@/lib/cms-page-routing";
+import { sceneForPage } from "@/lib/scenes";
 import { createCmsPageMetadata } from "@/lib/seo/metadata";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -27,6 +28,7 @@ export default async function ContactPage() {
     <main id="main-content" tabIndex={-1} className="page">
       <Breadcrumbs path="/contact" name={route.page.title} />
       <Contact
+        scene={sceneForPage(route.page)}
         title={intro?.title || route.page.title}
         lead={
           intro?.description ||

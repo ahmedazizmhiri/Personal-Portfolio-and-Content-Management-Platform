@@ -25,7 +25,7 @@ import {
   upright,
 } from "./parts";
 import { frameOf } from "./path";
-import type { PlaceId, Stop, Triple } from "./route";
+import type { SceneId, Stop, Triple } from "./route";
 import { Shadow } from "./shadow";
 
 export type Studio = {
@@ -42,7 +42,7 @@ type Piece = ReturnType<typeof makeMesh>;
 const UP = new Vector3(0, 1, 0);
 
 /** The parts that move, loaded beside the scenery. */
-const extras: Partial<Record<PlaceId, string[]>> = {
+const extras: Partial<Record<SceneId, string[]>> = {
   takeoff: ["title-ahmed", "title-aziz", "title-mhiri"],
   france: ["parts-pole", "parts-pole-frame"],
   london: ["parts-wheel"],
@@ -86,14 +86,14 @@ export class World {
   }
 
   private async build(studio: Studio) {
-    const { id, model: name } = this.stop;
+    const { scene: name, model } = this.stop;
     const [scenery, models] = await Promise.all([
-      name ? studio.model(name) : null,
-      Promise.all((extras[id] ?? []).map(studio.model)),
+      model ? studio.model(model) : null,
+      Promise.all((extras[name] ?? []).map(studio.model)),
     ]);
     const pieces = models.map(makeMesh);
     if (scenery) await this.addScenery(studio, scenery, pieces);
-    else this.addName(studio, pieces);
+    else if (name === "takeoff") this.addName(studio, pieces);
 
     this.group.traverse((object) => {
       const material = (object as Mesh).material as ShaderMaterial | undefined;
@@ -116,7 +116,7 @@ export class World {
   }
 
   private async addScenery(studio: Studio, model: Model, pieces: Piece[]) {
-    const { id } = this.stop;
+    const { scene: name } = this.stop;
     const land = upright(makeMesh(model));
     const casters = [land];
     const add = (
@@ -128,7 +128,7 @@ export class World {
     };
 
     let map = null;
-    if (id === "world") {
+    if (name === "world") {
       map = await new TextureLoader().loadAsync(`${studio.base}land.webp`);
       map.colorSpace = "";
       map.generateMipmaps = false;
@@ -138,9 +138,9 @@ export class World {
     const sea = makeSea(model, map);
     this.group.add(land, sea);
 
-    if (id === "france") add(barberPole(pieces[0], pieces[1]));
-    if (id === "london") add(bigWheel(pieces[0]));
-    if (id === "sousse") {
+    if (name === "france") add(barberPole(pieces[0], pieces[1]));
+    if (name === "london") add(bigWheel(pieces[0]));
+    if (name === "sousse") {
       const [body, head, left] = pieces;
       const right = left.clone();
       add(invoiceRobot(body, head, left, right));
@@ -151,8 +151,8 @@ export class World {
       studio,
       casters,
       [sea],
-      new Vector3(0, id === "world" ? 0 : model.meta.R, 0),
-      id === "world" ? 10.4 : 7.6,
+      new Vector3(0, name === "world" ? 0 : model.meta.R, 0),
+      name === "world" ? 10.4 : 7.6,
     );
   }
 
@@ -197,7 +197,7 @@ export class World {
 
   /** near: distance on the scroll to the middle of the stop. */
   update(near: number, time: number, dt: number) {
-    const { id, lights } = this.stop;
+    const { scene, lights } = this.stop;
     if (this.grown < 1) {
       this.grown = Math.min(1, this.grown + dt / 1.1);
       this.group.scale.setScalar(Math.max(0.001, 1 - (1 - this.grown) ** 4));
@@ -205,7 +205,7 @@ export class World {
     // The windows of the name light up while the page opens.
     const [before, at] = lights;
     this.setLamps(
-      id === "takeoff"
+      scene === "takeoff"
         ? smooth(0.2, 3.2, time)
         : before + (at - before) * smooth(-0.32, 0.22, near),
     );

@@ -3,7 +3,7 @@
 import { type PropsWithChildren, useLayoutEffect, useRef } from "react";
 
 import { flightDeck } from "@/components/flight/current";
-import { END, stops } from "@/components/flight/route";
+import type { SceneId } from "@/components/flight/route";
 import { prefersReducedMotion, watchFlightMode } from "@/lib/animations";
 
 const clamp = (value: number) => Math.min(1, Math.max(0, value));
@@ -11,14 +11,28 @@ const clamp = (value: number) => Math.min(1, Math.max(0, value));
 /** Longer ways, in screens, go through a cloud instead of past every world. */
 const FAR = 2.7;
 
+/** Room between the name of a stop and the edge of the screen, in pixels. */
+const EDGE = 8;
+
 /**
  * Connects the chapters, the route at the bottom and the 3D view: where the
  * visitor is on the scroll decides what each of them shows.
  */
 export function StoryDirector({
   early,
+  scenes,
+  stops,
+  end,
   children,
-}: PropsWithChildren<{ early: number }>) {
+}: PropsWithChildren<{
+  /** How much earlier than its stop a text comes up, in screens. */
+  early: number;
+  /** The worlds of the chapters. */
+  scenes: SceneId[];
+  /** Middle of every stop on the scroll, in screens. */
+  stops: number[];
+  end: number;
+}>) {
   const rootRef = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(() => {
@@ -33,7 +47,7 @@ export function StoryDirector({
       (element, i) => ({
         element,
         words: element.querySelector<HTMLElement>(".words") as HTMLElement,
-        at: stops[i].at,
+        at: stops[i],
         shown: -1,
       }),
     );
@@ -43,7 +57,10 @@ export function StoryDirector({
     /** Scroll position of the middle of every stop, and of the end. */
     let marks: { top: number; at: number }[] = [];
     let dots: number[] = [];
+    /** The stop that shows its name. */
+    let named = -1;
     const measure = () => {
+      named = -1;
       const top = trip.getBoundingClientRect().top + window.scrollY;
       const height = window.innerHeight;
       const live = isLive();
@@ -51,7 +68,7 @@ export function StoryDirector({
         top: top + element.offsetTop + (live && i > 0 ? early * height : 0),
         at,
       }));
-      if (live) marks.push({ top: top + trip.offsetHeight - height, at: END });
+      if (live) marks.push({ top: top + trip.offsetHeight - height, at: end });
       dots = links.map((link) => {
         const item = link.parentElement as HTMLElement;
         return item.offsetLeft + item.offsetWidth / 2;
@@ -80,16 +97,28 @@ export function StoryDirector({
       );
     };
 
-    const showRoute = (at: number) => {
-      let current = 0;
-      while (current < last && stops[current + 1].at - 0.5 <= at) current += 1;
+    /** A long name near the edge of the screen moves inwards. */
+    const showName = (current: number) => {
       links.forEach((link, i) => {
         if (i === current) link.setAttribute("aria-current", "step");
         else link.removeAttribute("aria-current");
+        const name = link.firstElementChild as HTMLElement;
+        name.style.translate = "";
+        if (i !== current) return;
+        const { left, right } = name.getBoundingClientRect();
+        const over = Math.max(0, right + EDGE - page.clientWidth);
+        name.style.translate = `${Math.max(0, EDGE - left) - over}px 0`;
       });
+      named = current;
+    };
+
+    const showRoute = (at: number) => {
+      let current = 0;
+      while (current < last && stops[current + 1] - 0.5 <= at) current += 1;
+      if (current !== named) showName(current);
       let i = 0;
-      while (i < last - 1 && stops[i + 1].at <= at) i += 1;
-      const part = clamp((at - stops[i].at) / (stops[i + 1].at - stops[i].at));
+      while (i < last - 1 && stops[i + 1] <= at) i += 1;
+      const part = clamp((at - stops[i]) / (stops[i + 1] - stops[i]));
       plane.style.translate = `${dots[i] + (dots[i + 1] - dots[i]) * part}px 0`;
       page.toggleAttribute("data-takeoff", at < 0.55);
     };
@@ -126,12 +155,15 @@ export function StoryDirector({
       }
     };
 
+    /** The stop a visitor has asked for and is still on the way to. */
+    let goal: number | null = null;
     const go = (i: number, jump = false) => {
       const { top, at } = marks[i];
+      goal = i;
       const far = Math.abs(at - position()) > FAR;
       if (isLive() && (far || jump) && flightDeck.jump) {
         void flightDeck.jump(at, () =>
-          window.scrollTo({ top, behavior: "instant" }),
+          window.scrollTo({ top: marks[i].top, behavior: "instant" }),
         );
         return;
       }
@@ -172,14 +204,18 @@ export function StoryDirector({
     // Without the 3D view, the scroll itself moves the route.
     const handleScroll = () => {
       here = position();
+      if (goal !== null && Math.abs(here - marks[goal].at) < 0.02) goal = null;
       after = Math.max(0, window.scrollY - marks[marks.length - 1].top);
       if (!isLive()) showRoute(here);
     };
     // The page gets shorter or longer when a phone is turned or the view
     // changes, but the visitor stays where they are.
     const stay = () => {
-      const top = topOf(here) + after;
+      const top = goal === null ? topOf(here) + after : marks[goal].top;
       window.scrollTo({ top, behavior: "instant" });
+    };
+    const forgetGoal = () => {
+      goal = null;
     };
     let length = 0;
     const handleResize = () => {
@@ -204,12 +240,16 @@ export function StoryDirector({
     handleScroll();
     onFrame(here);
     if (!isLive()) clearWords();
-    flightDeck.ask({ kind: "trip" }, { position, onFrame });
+    flightDeck.ask({ kind: "trip", scenes }, { position, onFrame });
 
     root.addEventListener("click", handleClick);
     trip.addEventListener("focusin", handleFocus);
     window.addEventListener("resize", handleResize);
     window.addEventListener("scroll", handleScroll, { passive: true });
+    // Whoever scrolls by hand has changed their mind.
+    window.addEventListener("wheel", forgetGoal, { passive: true });
+    window.addEventListener("touchmove", forgetGoal, { passive: true });
+    window.addEventListener("keydown", forgetGoal);
     const unwatch = watchFlightMode(handleMode);
     void document.fonts?.ready.then(handleResize);
     return () => {
@@ -217,10 +257,13 @@ export function StoryDirector({
       trip.removeEventListener("focusin", handleFocus);
       window.removeEventListener("resize", handleResize);
       window.removeEventListener("scroll", handleScroll);
+      window.removeEventListener("wheel", forgetGoal);
+      window.removeEventListener("touchmove", forgetGoal);
+      window.removeEventListener("keydown", forgetGoal);
       unwatch();
       page.removeAttribute("data-takeoff");
     };
-  }, [early]);
+  }, [early, scenes, stops, end]);
 
   return (
     <div ref={rootRef} className="story">

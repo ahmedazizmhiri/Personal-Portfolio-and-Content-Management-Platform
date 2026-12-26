@@ -11,7 +11,7 @@ export type DataError = { code: string; message: string };
 export type DataResult<T> = { data: T | null; error: DataError | null; count?: number };
 export const MAX_COLLECTION_ROWS = 5000;
 export const collectionNames = [
-  "profile", "hero", "about", "skills", "projects", "project_sections",
+  "profile", "hero", "story_chapters", "about", "skills", "projects", "project_sections",
   "project_section_items", "project_media", "project_links", "project_uploads",
   "project_slug_history", "project_section_definitions", "experience", "education",
   "certifications", "resumes", "social_links", "site_settings", "contact_messages",
@@ -71,7 +71,7 @@ export const defaultsFor = (table: string): Row => {
 };
 
 type Filter = (row: Row) => boolean;
-const publicRootTables = new Set(["profile", "hero", "about", "skills", "experience", "education", "certifications", "resumes", "social_links", "volunteering"]);
+const publicRootTables = new Set(["profile", "hero", "story_chapters", "about", "skills", "experience", "education", "certifications", "resumes", "social_links", "volunteering"]);
 export const publicRowAllowed = async (table: string, row: Row, read: (table: string) => Promise<Row[]>): Promise<boolean> => {
   if (publicRootTables.has(table)) return row.published === true && (table !== "volunteering" || row.archived === false);
   if (table === "projects") return row.published === true && row.status === "published" && row.deletion_status === "active";

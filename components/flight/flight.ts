@@ -16,7 +16,13 @@ import { makeMesh, upright } from "./parts";
 import { mixPoses, pagePose, planPath, type Pose, poseAt } from "./path";
 import { Photos } from "./photos";
 import { type Lead, Plane } from "./plane";
-import { pageScenes, places, type SceneId, stops } from "./route";
+import {
+  type Mood,
+  moodOfPages,
+  pageShots,
+  type Route,
+  type SceneId,
+} from "./route";
 import { scatterClouds } from "./scatter";
 import { Stage } from "./stage";
 import { type Studio, World } from "./world";
@@ -27,13 +33,26 @@ export type Goal =
 
 const UP = new Vector3(0, 1, 0);
 const LEAD: Lead = { ahead: 8.5, right: 0, up: -1.35 };
-const LEAD_ON_PAGES: Lead = { ahead: 11, right: 3.4, up: 1.1 };
+/** Beside the text, where there is no world to circle. */
+const LEAD_ALONE: Lead = { ahead: 11, right: 3.4, up: 1.1 };
 
 /** The open sky of pages without a world of their own. */
 const openSky = {
   eye: new Vector3(0, 6, 150),
   look: new Vector3(-60, 13, 20),
   fov: 46,
+};
+
+/** Over the open sky of the trip: from in front of the visitor to its place
+ * beside the text, or above it on upright screens, and back. */
+const leadAlone = (side: number, way: number, tall: boolean): Lead => {
+  const there = 1 - smooth(0.45, 0.95, Math.abs(way));
+  const { ahead, right, up } = LEAD_ALONE;
+  return {
+    ahead: MathUtils.lerp(LEAD.ahead, ahead, there),
+    right: (tall ? 0.3 : side * right) * there,
+    up: MathUtils.lerp(LEAD.up, tall ? 2.3 : up, there),
+  };
 };
 
 /** How far ahead of the visitor worlds are loaded, in screens. */
@@ -46,7 +65,7 @@ export class Flight {
   private readonly scene = new Scene();
   private readonly stage: Stage;
   private readonly studio: Studio;
-  private readonly worlds = places.map((stop) => new World(stop));
+  private readonly worlds: World[];
   private readonly models = new Map<string, Promise<Model>>();
   private readonly abort = new AbortController();
   private clouds!: Clouds;
@@ -54,13 +73,13 @@ export class Flight {
   private photos: Photos | null = null;
 
   private goal: Goal = { kind: "trip", at: 0 };
-  private path = planPath(false, 1.6);
+  private path: ReturnType<typeof planPath>;
   private tall = false;
   /** Point of the trip being shown. It follows the goal a little later. */
   private at = 0;
   private shown: Pose = { eye: new Vector3(), look: new Vector3(), fov: 40 };
   /** Movement from one camera position to another without scrolling. */
-  private readonly glide = { from: this.shown, t: 1 };
+  private readonly glide = { from: this.shown, mood: "gold" as Mood, t: 1 };
   private readonly pointer = { x: 0, y: 0, toX: 0, toY: 0 };
   /** Visitors can turn the world they are at. */
   private readonly spin = { turn: 0, speed: 0, held: false };
@@ -90,7 +109,10 @@ export class Flight {
     private readonly canvas: HTMLCanvasElement,
     context: WebGL2RenderingContext,
     base: string,
+    private readonly route: Route,
   ) {
+    this.worlds = route.places.map((stop) => new World(stop));
+    this.path = planPath(route.stops, false, 1.6);
     this.stage = new Stage(canvas, context);
     this.studio = {
       base,
@@ -117,7 +139,7 @@ export class Flight {
       this.studio.model("plane"),
     ]);
     this.clouds = clouds;
-    clouds.add(scatterClouds());
+    clouds.add(scatterClouds(this.route.stops));
     const sky = new Mesh(new BoxGeometry(2, 2, 2), skyMaterial());
     sky.frustumCulled = false;
     sky.renderOrder = -10;
@@ -143,8 +165,15 @@ export class Flight {
   /** Moves the camera to another view of the same world. */
   glideTo(goal: Goal) {
     this.glide.from = this.shown;
+    this.glide.mood = this.moodOf(this.goal);
     this.glide.t = 0;
     this.goal = goal;
+  }
+
+  /** The hour at a place. Pages have their own, whatever the trip shows. */
+  private moodOf(goal: Goal): Mood {
+    if (goal.kind === "trip") return this.closest(goal.at).stop.mood;
+    return goal.scene === "sky" ? "rose" : moodOfPages[goal.scene];
   }
 
   /** Goes straight to a place, once its world is there. */
@@ -170,7 +199,9 @@ export class Flight {
 
   private atOf(goal: Goal) {
     if (goal.kind === "trip") return goal.at;
-    return goal.scene === "sky" ? -9 : pageScenes[goal.scene].at;
+    if (goal.scene === "sky") return -9;
+    const place = this.route.places.find(({ scene }) => scene === goal.scene);
+    return (place?.at ?? 0) + pageShots[goal.scene].moment;
   }
 
   private visited(goal: Goal) {
@@ -261,7 +292,7 @@ export class Flight {
     const aspect = width / height;
     this.camera.aspect = aspect;
     this.tall = aspect < 0.9;
-    this.path = planPath(this.tall, aspect);
+    this.path = planPath(this.route.stops, this.tall, aspect);
     for (const world of this.worlds) world.arrange(this.tall);
     this.photos?.arrange(this.tall);
   };
@@ -290,12 +321,7 @@ export class Flight {
     const { goal, camera } = this;
     if (goal.kind === "trip") return poseAt(this.path, at);
     if (goal.scene === "sky") return openSky;
-    return pagePose(
-      this.closest(at).stop,
-      pageScenes[goal.scene],
-      this.tall,
-      camera.aspect,
-    );
+    return pagePose(this.closest(at).stop, this.tall, camera.aspect);
   }
 
   /** Puts the camera where it belongs on this frame. */
@@ -344,40 +370,54 @@ export class Flight {
   }
 
   /** The hour changes on the way from one world to the next. */
-  private light(at: number, visited: World | null) {
-    if (this.goal.kind === "page") {
-      const mood = visited?.stop.mood ?? "rose";
-      this.stage.setExposure(setMood(mood, mood, 0, this.clouds));
+  private light(at: number) {
+    const { clouds, glide, goal, stage } = this;
+    const mood = this.moodOf(goal);
+    if (glide.t < 1 && glide.mood !== mood) {
+      const change = smooth(0, 1, glide.t);
+      stage.setExposure(setMood(glide.mood, mood, change, clouds));
       return;
     }
+    if (goal.kind === "page") {
+      stage.setExposure(setMood(mood, mood, 0, clouds));
+      return;
+    }
+    const { stops } = this.route;
     const last = stops.length - 1;
     let i = 0;
     while (i < last && stops[i + 1].at <= at) i += 1;
     const from = stops[i];
     const to = stops[Math.min(i + 1, last)];
     const change = from === to ? 0 : smooth(from.at + 0.5, to.at - 0.45, at);
-    this.stage.setExposure(setMood(from.mood, to.mood, change, this.clouds));
+    stage.setExposure(setMood(from.mood, to.mood, change, clouds));
   }
 
   private flyPlane(at: number, visited: World | null, dt: number) {
     const { camera, time } = this;
     const world = visited ?? this.worlds[0];
-    const { id, circle } = world.stop;
+    const { id, circle, scene, side } = world.stop;
     const way = at - world.stop.at;
     const [start, end] = id === "takeoff" ? [0.6, 1.05] : [0.52, 0.86];
     const arrived = id === "world" && way > 0;
-    const leading = visited
-      ? arrived || this.goal.kind === "page"
+    // Over the open sky there is nothing to circle.
+    const alone = !visited || scene === "sky";
+    const leading = alone
+      ? 1
+      : arrived || this.goal.kind === "page"
         ? 0
-        : smooth(start, end, Math.abs(way))
-      : 1;
+        : smooth(start, end, Math.abs(way));
+    const lead = !visited
+      ? LEAD_ALONE
+      : alone
+        ? leadAlone(side, way, this.tall)
+        : LEAD;
     const size = id === "takeoff" ? 0.95 : id === "world" ? 1 : 1.15;
     this.plane.update(
       {
         circle,
         frame: world.frame,
         leading,
-        lead: visited ? LEAD : LEAD_ON_PAGES,
+        lead,
         size: MathUtils.lerp(size, 0.95, leading),
       },
       camera,
@@ -397,7 +437,7 @@ export class Flight {
       goal.kind === "trip" ? { kind: "trip", at } : goal,
     );
     this.look(at, visited, dt);
-    this.light(at, visited);
+    this.light(at);
 
     for (const world of worlds) {
       const near = at - world.stop.at;
@@ -415,7 +455,7 @@ export class Flight {
       }
     }
 
-    const home = at - (stops.find(({ id }) => id === "return")?.at ?? 0);
+    const home = at - (album?.stop.at ?? 0);
     photos?.update(
       smooth(-0.12, 0.5, home),
       smooth(0.66, 1.15, home),

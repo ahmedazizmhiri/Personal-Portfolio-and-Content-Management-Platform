@@ -8,7 +8,7 @@ import { Story } from "@/components/site/story";
 import { getPortfolioContent } from "@/lib/cms";
 import { resolveCmsPageRoute } from "@/lib/cms-page-routing";
 import { createCmsPageMetadata } from "@/lib/seo/metadata";
-import { getStory, isFlightSection } from "@/lib/story";
+import { getStory } from "@/lib/story";
 
 export async function generateMetadata(): Promise<Metadata> {
   return createCmsPageMetadata(await getPortfolioContent(), "home");
@@ -21,20 +21,19 @@ export default async function HomePage() {
 
   const { sections } = route.page;
   const hero = sections.find((section) => section.sectionType === "hero");
-  const flight = sections.find(isFlightSection);
 
   return (
     <main id="main-content" tabIndex={-1} className="home">
       <Story
         hero={{ ...content.hero, title: hero?.title || content.hero.title }}
         role={content.profile.mainTitle}
-        chapters={getStory(flight)}
+        story={getStory(content)}
       />
       <CmsPageSections
         content={content}
         pageKey="home"
         head={false}
-        omit={[hero?.id, flight?.id]}
+        omit={[hero?.id]}
       />
     </main>
   );

@@ -608,6 +608,21 @@ body:has(.site) {
   font-weight: 700;
 }
 
+/* Many stops share the width of the screen. */
+.route[data-full] ul::before {
+  inset-inline: calc(50% / var(--stops));
+  margin-inline: 0;
+}
+
+.route[data-full] li {
+  flex: 1;
+  min-width: 0;
+}
+
+.route[data-full] a {
+  width: 100%;
+}
+
 .route-plane {
   fill: #fff;
   filter: drop-shadow(0 2px 5px rgb(var(--night) / 0.6));
@@ -822,6 +837,7 @@ body:has(.site) {
 .career ol > li,
 .ledger-list dl > div,
 .card-list > li {
+  align-content: start;
   border-top: 1px solid var(--line);
   display: grid;
   gap: 0.5rem 3rem;
@@ -1560,7 +1576,8 @@ main:has(> .onward) + .foot {
 
 /* Enough width for the names of all stops. */
 @media (min-width: 40rem) and (min-aspect-ratio: 9/10) {
-  .route a:not([aria-current]) {
+  /* Beyond nine stops, only the present one has room for its name. */
+  .route:not([data-full]) a:not([aria-current]) {
     color: inherit;
     text-shadow: inherit;
   }

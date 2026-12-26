@@ -32,7 +32,7 @@ export default async function ResumePage() {
       <PageHead
         title={route.page.title}
         lead={intro?.description}
-        scene={sceneForPage("resume")}
+        scene={sceneForPage(route.page)}
       >
         <ResumeDownloads resumes={content.resumes} />
       </PageHead>

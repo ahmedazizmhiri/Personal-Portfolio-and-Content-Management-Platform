@@ -151,6 +151,7 @@ const cmsContent: PortfolioContent = {
     {
       institution: "CMS University",
       degree: "CMS Education Entry",
+      description: "",
       startDate: "2024",
       endDate: "2026",
       status: "Published",

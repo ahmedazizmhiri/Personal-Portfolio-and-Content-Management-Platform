@@ -18,8 +18,6 @@ export type ProjectLike = {
   description?: unknown;
   seo_title?: unknown;
   seo_description?: unknown;
-  open_graph_image?: unknown;
-  cover_image_url?: unknown;
   status?: unknown;
   published?: unknown;
   github_url?: unknown;
@@ -92,57 +90,57 @@ export const getProjectCompleteness = (
     project.status === "published"
     && project.published === true;
 
-  if (!hasText(project.title)) blockingIssues.push("Add a project title.");
-  if (!hasText(project.slug)) blockingIssues.push("Add a project slug.");
-  if (!hasText(project.summary)) blockingIssues.push("Add a project summary.");
-  if (!hasText(project.status)) blockingIssues.push("Choose a project status.");
+  if (!hasText(project.title)) blockingIssues.push("Write a title.");
+  if (!hasText(project.slug)) blockingIssues.push("Write the address of the page.");
+  if (!hasText(project.summary)) blockingIssues.push("Write a summary.");
+  if (!hasText(project.status)) blockingIssues.push("Choose a state.");
   if (
     (project.published === true && project.status !== "published")
     || (project.status === "published" && project.published !== true)
   ) {
     blockingIssues.push(
-      "Use both status=published and published=true for a published project.",
+      "The state and the visibility of the project do not match.",
     );
   }
     if (isPublishedProject) {
     if (!hasText(project.type)) {
       blockingIssues.push(
-        "Add a project type before publishing.",
+        "Write the type of the project, under Overview.",
       );
     }
 
     if (!hasNonEmptyList(project.tags)) {
       blockingIssues.push(
-        "Add at least one domain tag before publishing.",
+        "Write at least one topic, under Overview.",
       );
     }
   } else {
     if (!hasText(project.type)) {
       warnings.push(
-        "Add a project type to improve recommendation quality.",
+        "Write the type of the project, under Overview.",
       );
     }
 
     if (!hasNonEmptyList(project.tags)) {
       warnings.push(
-        "Add at least one domain tag to improve recommendation quality.",
+        "Write at least one topic, under Overview.",
       );
     }
   }
 
   if (!hasNonEmptyList(project.tools)) {
     warnings.push(
-      "Add tools/technologies to improve recommendation quality.",
+      "Write the tools, under Overview.",
     );
   }
   if (visibleSections.some((section) => !hasMeaningfulProjectSection(section))) {
     blockingIssues.push(
-      "Hide, archive, or add content to every visible case-study section.",
+      "One of the sections is empty. Give it a text, or hide it.",
     );
   }
   if (!visibleSections.some(hasMeaningfulProjectSection)) {
     blockingIssues.push(
-      "Add at least one meaningful visible case-study section as evidence.",
+      "Write at least one section, under Case Study.",
     );
   }
   if (
@@ -150,18 +148,12 @@ export const getProjectCompleteness = (
     || !hasValidOptionalUrl(project.linkedin_url)
     || !hasValidOptionalUrl(project.demo_url)
   ) {
-    blockingIssues.push("Fix invalid project CTA URLs.");
+    blockingIssues.push("Correct the addresses under Links.");
   }
 
-  if (!hasText(project.seo_title)) warnings.push("Add a project SEO title.");
+  if (!hasText(project.seo_title)) warnings.push("Write a title for search engines, under SEO & AI.");
   if (!hasText(project.seo_description)) {
-    warnings.push("Add a project SEO description.");
-  }
-  if (!hasText(project.open_graph_image)) {
-    warnings.push("Add a project social preview image.");
-  }
-  if (!hasText(project.cover_image_url)) {
-    warnings.push("Add a project cover image.");
+    warnings.push("Write a description for search engines, under SEO & AI.");
   }
 
   return {

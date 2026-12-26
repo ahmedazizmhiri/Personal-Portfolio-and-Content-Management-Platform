@@ -15,6 +15,7 @@ import { AssetPicker } from "./asset-picker";
 
 type AssetFieldInputProps = {
   label: string;
+  help?: string;
   value: string;
   kind: "image" | "document";
   bucket: UploadBucket;
@@ -41,6 +42,7 @@ const fileNameFromValue = (value: string) => {
 
 export function AssetFieldInput({
   label,
+  help,
   value,
   kind,
   bucket,
@@ -60,7 +62,7 @@ export function AssetFieldInput({
 
   const uploadFile = async (file: File) => {
     setUploading(true);
-    setStatus("Uploading asset...");
+    setStatus("Uploading...");
     const formData = new FormData();
     formData.set("bucket", bucket);
     formData.set("file", file);
@@ -71,15 +73,15 @@ export function AssetFieldInput({
       const publicUrl = typeof data.publicUrl === "string" ? data.publicUrl : "";
       if (!response.ok || data.ok !== true || !publicUrl) {
         setStatus(response.ok && data.ok === true
-          ? "The upload completed, but this asset has no public URL."
+          ? "The file was uploaded, but it has no public address."
           : adminApiError(data));
         return;
       }
 
       onChange(publicUrl);
-      setStatus("Asset uploaded and added to this draft. Click Save to publish the change.");
+      setStatus("Uploaded. Save to put it on the site.");
     } catch {
-      setStatus("The asset could not be uploaded. Please try again.");
+      setStatus("The file could not be uploaded. Please try again.");
     } finally {
       setUploading(false);
     }
@@ -88,13 +90,14 @@ export function AssetFieldInput({
   const chooseAsset = (asset: UploadRecord) => {
     if (!asset.public_url) return;
     onChange(asset.public_url);
-    setStatus("Existing asset added to this draft. Click Save to publish the change.");
+    setStatus("Chosen. Save to put it on the site.");
     setPickerOpen(false);
   };
 
   return (
     <div className="grid gap-2 text-sm text-gray-300 md:col-span-2">
       <label htmlFor={inputId}>{label}</label>
+      {help ? <p className="text-xs leading-5 text-gray-400">{help}</p> : null}
       <input
         id={inputId}
         type="text"
@@ -144,7 +147,7 @@ export function AssetFieldInput({
             type="button"
             onClick={() => {
               onChange("");
-              setStatus("Asset cleared from this draft. Click Save to persist the change.");
+              setStatus("Taken out. Save to make it final.");
             }}
             className="inline-flex items-center gap-2 rounded-lg border border-red-300/20 bg-red-500/10 px-3 py-2 text-xs font-medium text-red-100 hover:bg-red-500/20"
           >
@@ -170,7 +173,7 @@ export function AssetFieldInput({
             <p className="truncate font-medium text-white">{fileNameFromValue(value)}</p>
             {isSafeAssetUrl(value) && (
               <a href={value} target="_blank" rel="noreferrer" className="text-xs text-cyan-200 hover:text-cyan-100">
-                Open document preview
+                Open the file
               </a>
             )}
           </div>

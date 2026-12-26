@@ -1,6 +1,12 @@
-import type { SceneId } from "@/components/flight/route";
+import { type SceneId, worldIds } from "@/components/flight/route";
 
-/** Which world stands for which project. New projects get the open sky. */
+/** Everything a chapter, a project or a page can show. */
+export const sceneIds = [...worldIds, "sky"] as const;
+
+export const isSceneId = (value: unknown): value is SceneId =>
+  (sceneIds as readonly unknown[]).includes(value);
+
+/** Worlds for projects that have none chosen in the CMS. Others get the sky. */
 const projectScenes: Record<string, SceneId> = {
   "sunshine-rpa-commercial-rules-automation": "sousse",
   "just-sunshine-uk-travel-agency-relaunch": "london",
@@ -13,8 +19,13 @@ const projectScenes: Record<string, SceneId> = {
   "library-management-full-stack-application": "library",
 };
 
-export const sceneForProject = (slug: string): SceneId =>
-  projectScenes[slug] ?? "sky";
+export const sceneForProject = ({
+  slug,
+  scene,
+}: {
+  slug: string;
+  scene?: SceneId;
+}): SceneId => scene ?? projectScenes[slug] ?? "sky";
 
 const pageScenes: Record<string, SceneId> = {
   about: "hotel",
@@ -25,8 +36,29 @@ const pageScenes: Record<string, SceneId> = {
   contact: "world",
 };
 
-export const sceneForPage = (pageKey: string): SceneId =>
-  pageScenes[pageKey] ?? "sky";
+export const sceneForPage = ({
+  pageKey,
+  scene,
+}: {
+  pageKey: string;
+  scene?: SceneId;
+}): SceneId => scene ?? pageScenes[pageKey] ?? "sky";
+
+/** Short names, for choosing a world in the CMS. */
+export const sceneNames: Record<SceneId, string> = {
+  tunis: "Carthage and the university",
+  hotel: "Hotel by the sea",
+  france: "Street in France",
+  sousse: "Sousse and the robot",
+  return: "Hotel at night with photos",
+  london: "London",
+  desert: "El Jem and the desert",
+  campus: "Laptop and students",
+  library: "Library",
+  sky: "Open sky",
+  takeoff: "Your name in the clouds",
+  world: "The Earth",
+};
 
 /** What the pictures show, for people who cannot see them. */
 export const sceneDescriptions: Record<SceneId, string> = {

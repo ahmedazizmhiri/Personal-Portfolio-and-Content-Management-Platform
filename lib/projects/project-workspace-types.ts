@@ -10,6 +10,8 @@ export type ProjectWorkspaceProject = {
   title: string;
 
   type: string | null;
+  /** The 3D world of the project. Empty: the site chooses one. */
+  scene: string | null;
   summary: string | null;
   description: string | null;
 

@@ -171,7 +171,7 @@ describe(
               issue.path[0] ===
                 "type" &&
               issue.message ===
-                "Add a project type before publishing.",
+                "Write the type of the project, under Overview.",
           ),
         ).toBe(true);
       },
@@ -208,7 +208,7 @@ describe(
               issue.path[0] ===
                 "tags" &&
               issue.message ===
-                "Add at least one domain tag before publishing.",
+                "Write at least one topic, under Overview.",
           ),
         ).toBe(true);
       },

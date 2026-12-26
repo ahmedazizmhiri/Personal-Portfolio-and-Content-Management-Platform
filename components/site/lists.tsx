@@ -194,7 +194,12 @@ export function Education({
             <dt>
               {item.degree}
               <span>
-                {item.institution}, {item.startDate} to {item.endDate}
+                {[
+                  item.institution,
+                  [item.startDate, item.endDate].filter(Boolean).join(" to "),
+                ]
+                  .filter(Boolean)
+                  .join(", ")}
               </span>
             </dt>
             {item.status ? <dd>{item.status}</dd> : null}

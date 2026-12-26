@@ -35,7 +35,7 @@ export default async function AboutPage() {
       <Breadcrumbs path="/about" name={route.page.title} />
       <PageHead
         title={intro?.title || route.page.title}
-        scene={sceneForPage("about")}
+        scene={sceneForPage(route.page)}
       />
       <div className="paper">
         <AboutIntro

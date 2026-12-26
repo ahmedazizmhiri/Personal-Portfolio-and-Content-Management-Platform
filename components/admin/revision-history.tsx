@@ -8,6 +8,7 @@ import {
   isRecord,
   readJsonObject,
 } from "./admin-api";
+import { buttonClass } from "./admin-buttons";
 
 type Revision = {
   id: string;
@@ -50,10 +51,13 @@ export const RevisionHistory = ({
   table,
   recordId,
   request,
+  onUse,
 }: {
   table: string;
   recordId: string;
   request: AdminRequest;
+  /** Puts an earlier version into the form. */
+  onUse: (values: Record<string, unknown>) => void;
 }) => {
   const [revisions, setRevisions] = useState<Revision[]>([]);
   const [status, setStatus] = useState("Loading revision history...");
@@ -125,6 +129,15 @@ export const RevisionHistory = ({
                     ? ` · ${revision.changedFields.join(", ")}`
                     : ""}
                 </summary>
+                {revision.previousValues && (
+                  <button
+                    type="button"
+                    className={`mt-3 ${buttonClass}`}
+                    onClick={() => onUse(revision.previousValues ?? {})}
+                  >
+                    Go back to the version before
+                  </button>
+                )}
                 <div className="mt-3 grid gap-3 lg:grid-cols-2">
                   <div>
                     <p className="text-xs font-semibold uppercase tracking-wide text-gray-400">

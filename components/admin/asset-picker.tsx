@@ -34,7 +34,7 @@ export function AssetPicker({
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const [assets, setAssets] = useState<UploadRecord[]>([]);
-  const [status, setStatus] = useState("Loading assets...");
+  const [status, setStatus] = useState("Loading the files...");
 
   useEffect(() => {
     const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -97,10 +97,10 @@ export function AssetPicker({
           && allowedMimeTypes.includes(asset.mime_type ?? ""),
         );
         setAssets(matching);
-        setStatus(matching.length ? "" : "No compatible public assets are available in this bucket.");
+        setStatus(matching.length ? "" : "No file fits here yet. Close this and choose Upload new.");
       } catch (error) {
         if (!(error instanceof DOMException && error.name === "AbortError")) {
-          setStatus("Could not load the Media Library.");
+          setStatus("The files could not be loaded. Please try again.");
         }
       }
     };
@@ -125,14 +125,14 @@ export function AssetPicker({
       >
         <header className="flex items-start justify-between gap-4 border-b border-white/10 px-5 py-4">
           <div>
-            <h2 id={titleId} className="text-xl font-semibold text-white">Choose an existing asset</h2>
-            <p className="mt-1 text-sm text-gray-400">Showing compatible public files from <span className="font-mono text-cyan-200">{bucket}</span>.</p>
+            <h2 id={titleId} className="text-xl font-semibold text-white">Choose a stored file</h2>
+            <p className="mt-1 text-sm text-gray-400">Everything that fits here, the newest first.</p>
           </div>
           <button
             ref={closeButtonRef}
             type="button"
             onClick={onClose}
-            aria-label="Close asset picker"
+            aria-label="Close"
             className="rounded-lg border border-white/10 bg-white/5 p-2 text-gray-200 hover:bg-white/10"
           >
             <FiX aria-hidden="true" />
@@ -140,7 +140,7 @@ export function AssetPicker({
         </header>
 
         <div className="max-h-[calc(85vh-5.5rem)] overflow-y-auto p-5">
-          {status === "Loading assets..." && (
+          {status === "Loading the files..." && (
             <p className="flex items-center justify-center gap-2 py-14 text-sm text-gray-300">
               <FiRefreshCw aria-hidden="true" className="animate-spin" />
               {status}
@@ -173,7 +173,7 @@ export function AssetPicker({
                       onClick={() => onSelect(asset)}
                       className="button-primary mt-3 w-full rounded-lg px-3 py-2 text-sm font-semibold text-white"
                     >
-                      Use this asset
+                      Use this file
                     </button>
                   </article>
                 );
@@ -181,7 +181,7 @@ export function AssetPicker({
             </div>
           )}
 
-          {status && status !== "Loading assets..." && (
+          {status && status !== "Loading the files..." && (
             <p className="py-12 text-center text-sm text-gray-400" aria-live="polite">{status}</p>
           )}
         </div>

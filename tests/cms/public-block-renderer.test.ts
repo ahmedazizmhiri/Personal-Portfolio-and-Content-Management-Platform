@@ -199,6 +199,47 @@ describe("public controlled block rendering", () => {
     expect(markup).not.toContain("Empty");
     expect(markup).not.toContain("No supporting content");
   });
+  it("shows the studies from their own list", () => {
+    const markup = renderToStaticMarkup(
+      createElement(CmsPageSections, {
+        content: {
+          ...fallbackPortfolioContent,
+          education: [
+            {
+              institution: "Cloud School",
+              degree: "Diploma of clouds",
+              startDate: "Oct 2027",
+              endDate: "Jun 2028",
+              status: "In progress",
+              description: "Winds and maps.",
+              location: "",
+              sortOrder: 0,
+            },
+            {
+              institution: "Sea School",
+              degree: "Diploma of the sea",
+              startDate: "",
+              endDate: "2026",
+              status: "17 out of 20",
+              description: "",
+              location: "",
+              sortOrder: 1,
+            },
+          ],
+          pages: [page([section({ sectionType: "education_list" })])],
+        },
+        pageKey: "about",
+      }),
+    );
+
+    expect(markup).toContain("Diploma of clouds");
+    expect(markup).toContain("Cloud School, October 2027 to June 2028");
+    expect(markup).toContain("Winds and maps.");
+    expect(markup).not.toContain("In progress");
+    expect(markup).toContain("Sea School, 2026");
+    expect(markup).toContain("17 out of 20");
+  });
+
     it("enables dynamic project recommendations only for the CMS expertise skills block", () => {
     const expertiseSection = section({
       id: "expertise-skills",

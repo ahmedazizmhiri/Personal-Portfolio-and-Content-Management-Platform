@@ -11,7 +11,6 @@ export const cmsLayoutVariants = [
   "grid-3",
   "timeline",
   "metrics",
-  "flight",
 ] as const;
 
 export type CmsLayoutVariant = (typeof cmsLayoutVariants)[number];
@@ -25,6 +24,7 @@ export const cmsBlockTypes = [
   "featured_projects",
   "projects_grid",
   "experience_list",
+  "education_list",
   "skills",
   "certifications_grid",
   "volunteering",
@@ -75,8 +75,8 @@ export const cmsBlockRegistry: Record<CmsBlockType, CmsBlockDefinition> = {
     description:
       "A controlled set of linked or unlinked cards with optional media.",
     example:
-      "One card per service or focus area. On Home, the flight layout holds the texts of the 3D story: one card per stop, in the order of the route.",
-    variants: ["default", "compact", "grid-2", "grid-3", "flight"],
+      "One card per service or focus area, with a short title and one or two sentences.",
+    variants: ["default", "compact", "grid-2", "grid-3"],
     usesItems: true,
   },
   stats: {
@@ -113,6 +113,15 @@ export const cmsBlockRegistry: Record<CmsBlockType, CmsBlockDefinition> = {
     example:
       "Use the timeline variant on Experience and compact when embedding a preview elsewhere.",
     variants: ["default", "compact", "timeline"],
+    usesItems: false,
+  },
+  education_list: {
+    label: "Education list",
+    description:
+      "Published studies, each with the school, the dates and a short text.",
+    example:
+      "Use on Education. The studies themselves are edited under Education.",
+    variants: ["default", "compact"],
     usesItems: false,
   },
   skills: {

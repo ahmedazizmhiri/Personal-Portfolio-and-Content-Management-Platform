@@ -18,7 +18,7 @@ import type {
   PortfolioContent,
 } from "@/lib/cms-types";
 import { sceneForPage } from "@/lib/scenes";
-import { paragraphs } from "@/lib/text";
+import { paragraphs, readableDates } from "@/lib/text";
 
 /** Renders the blocks of a CMS page, in the order chosen in the CMS. */
 export function CmsPageSections({
@@ -69,7 +69,7 @@ export function CmsPageSections({
   return (
     <>
       {head ? (
-        <PageHead title={title} lead={lead} scene={sceneForPage(pageKey)} />
+        <PageHead title={title} lead={lead} scene={sceneForPage(page)} />
       ) : null}
       {blocks.length > 0 ? <div className="paper">{blocks}</div> : null}
     </>
@@ -117,6 +117,10 @@ function CmsSection({
           variant={variant}
         />
       );
+    case "education_list":
+      return (
+        <Cards section={{ ...section, items: studies(content.education) }} />
+      );
     case "skills":
       return (
         <Expertise
@@ -161,6 +165,25 @@ function CmsSection({
       return null;
   }
 }
+
+/** Studies look like other cards. Their texts come from their own list. */
+const studies = (
+  education: PortfolioContent["education"],
+): PageSectionItemContent[] =>
+  education.map((item, index) => ({
+    id: `study-${index}`,
+    pageSectionId: "",
+    title: item.degree,
+    subtitle: [item.institution, readableDates(item.startDate, item.endDate)]
+      .filter(Boolean)
+      .join(", "),
+    description: item.description || item.status,
+    linkLabel: "",
+    linkUrl: "",
+    mediaUrl: "",
+    mediaAlt: "",
+    displayOrder: index,
+  }));
 
 const featured = (projects: PortfolioContent["projects"]) =>
   projects

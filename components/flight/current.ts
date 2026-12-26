@@ -1,7 +1,9 @@
 import type { SceneId } from "./route";
 
 /** What the page asks the sky to show. The story is steered by the scroll. */
-export type Wish = { kind: "trip" } | { kind: "page"; scene: SceneId };
+export type Wish =
+  | { kind: "trip"; scenes: readonly SceneId[] }
+  | { kind: "page"; scene: SceneId };
 
 type Steering = {
   /** Point of the trip for the present scroll position. */

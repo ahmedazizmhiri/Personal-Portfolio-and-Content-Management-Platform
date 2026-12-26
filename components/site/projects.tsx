@@ -48,7 +48,7 @@ export function ProjectWorlds({
                 }}
               >
                 <WorldPicture
-                  scene={sceneForProject(project.slug)}
+                  scene={sceneForProject(project)}
                   sizes="(min-width: 60rem) 26vw, 44vw"
                 />
                 <span className="worlds-name">{name}</span>
@@ -83,7 +83,7 @@ export function ProjectLinks({
               cta_location: "related_projects",
             }}
           >
-            <WorldPicture scene={sceneForProject(project.slug)} sizes="4rem" />
+            <WorldPicture scene={sceneForProject(project)} sizes="4rem" />
             {splitTitle(project.title, owner).name}
           </TrackedLink>
         </li>

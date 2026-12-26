@@ -62,3 +62,15 @@ export const readablePeriod = (value: string) => {
     ? `${start.month} to ${end.month} ${end.year}`
     : `${start.month} ${start.year} to ${end.month} ${end.year}`;
 };
+
+/** The same for a period in two fields, of which one can be missing. */
+export const readableDates = (start: string, end: string) =>
+  start && end
+    ? readablePeriod(`${start} - ${end}`).replace(" - ", " to ")
+    : start || end;
+
+/** A stored name, for people: "link_url" becomes "Link url". */
+export const fieldName = (key: string) => {
+  const name = key.replaceAll("_", " ");
+  return name.charAt(0).toUpperCase() + name.slice(1);
+};

@@ -13,8 +13,9 @@ const callbacks = {
   onAdd: vi.fn(),
   onDuplicate: vi.fn(),
   onMove: vi.fn(),
-  onHide: vi.fn(),
+  onToggle: vi.fn(),
   onArchive: vi.fn(),
+  onReorder: vi.fn(),
 };
 
 describe("owner-facing CMS builders", () => {
@@ -81,7 +82,6 @@ describe("owner-facing CMS builders", () => {
     expect(markup).toContain("SEO &amp; social preview");
     expect(markup).toContain("Navigation");
     expect(markup).toContain("Featured projects");
-    expect(markup).toContain("grid-3");
     expect(markup).toContain("Add block");
     expect(markup).toContain("Duplicate");
     expect(markup).toContain("Move up");
@@ -94,60 +94,63 @@ describe("owner-facing CMS builders", () => {
     expect(markup).toContain("Remove");
   });
 
-  it("selects projects by title and exposes a publication checklist", () => {
-    const projectId = "2d2e84ea-3b4e-4d19-969f-27269be950b9";
+  it("shows every project with its world, and what a draft still needs", () => {
+    const project = (values: Record<string, unknown>) => ({
+      type: "Process automation",
+      summary: "Validated workflow scope.",
+      tags: ["RPA"],
+      tools: ["UiPath"],
+      ...values,
+    });
     const markup = renderToStaticMarkup(
       createElement(ProjectBuilder, {
         ...callbacks,
         records: {
           projects: [
-            {
-              id: projectId,
-              title: "RPA workflow",
-              slug: "rpa-workflow",
-              type: "Process automation",
-              summary: "Validated workflow scope.",
-              description: "Validated workflow scope and review boundary.",
-              cover_image_url: "/projects/project-1.png",
-              tags: ["RPA"],
-              tools: ["UiPath"],
+            project({
+              id: "draft",
+              title: "Draft workflow",
+              slug: "draft-workflow",
               status: "preparation",
               published: false,
+              projects_page_order: 20,
+            }),
+            project({
+              id: "online",
+              title: "RPA workflow",
+              slug: "rpa-workflow",
+              scene: "london",
+              status: "published",
+              published: true,
               projects_page_order: 10,
-            },
+            }),
+            project({
+              id: "old",
+              title: "Old workflow",
+              slug: "old-workflow",
+              status: "archived",
+              published: false,
+              projects_page_order: null,
+            }),
           ],
-          project_sections: [
-            {
-              id: "3d2e84ea-3b4e-4d19-969f-27269be950b9",
-              project_id: projectId,
-              section_type: "rich_text",
-              layout_variant: "compact",
-              title: "Overview",
-              body: "A concise evidence-based overview.",
-              bullets: [],
-              sort_order: 0,
-              is_visible: true,
-              is_archived: false,
-            },
-          ],
+          project_sections: [],
           project_section_items: [],
           project_media: [],
         },
       }),
     );
+    const [, online, draft, old] = markup.split("<li class=\"grid");
 
-    expect(markup).toContain("Project Hub");
-    expect(markup).toContain("RPA workflow");
-    expect(markup).toContain("Publication checklist");
-    expect(markup).toContain("Open Project Workspace");
-    expect(markup).toContain("Overview");
-    expect(markup).toContain("compact");
-    expect(markup).toContain("Read-only summary");
-    expect(markup).toContain("Facts &amp; supporting evidence");
-    expect(markup).toContain("Read-only in Project Hub");
-    expect(markup).toContain("Project media");
-    expect(markup).toContain(
-      "Media management is centralized in the Project Workspace.",
-    );
+    expect(online).toContain("RPA workflow");
+    expect(online).toContain("/flight/v1/worlds/london-160.webp");
+    expect(online).toContain('href="/admin/projects/online"');
+    expect(online).not.toContain("Not on the site");
+    expect(draft).toContain("Draft workflow");
+    expect(draft).toContain("/flight/v1/worlds/sky-160.webp");
+    expect(draft).toContain("Not on the site");
+    expect(draft).toContain("Write at least one section, under Case Study.");
+    expect(old).toContain("Archived");
+    expect(old).not.toContain("Move Old workflow");
+    expect(markup).toContain("Add a project");
   });
 });

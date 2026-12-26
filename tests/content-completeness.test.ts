@@ -14,7 +14,6 @@ describe("project completeness", () => {
         type: "Business Analytics",
         tags: ["Commercial Analytics"],
         summary: "A measurable commercial analytics engagement.",
-        cover_image_url: "/cover.webp",
         status: "published",
         published: true,
       },
@@ -22,7 +21,7 @@ describe("project completeness", () => {
     );
 
     expect(result.publishable).toBe(false);
-    expect(result.blockingIssues.join(" ")).toContain("every visible");
+    expect(result.blockingIssues.join(" ")).toContain("sections is empty");
   });
 
   it("accepts body, list-item, or media content", () => {
@@ -61,7 +60,7 @@ describe("project completeness", () => {
     );
 
     expect(result.publishable).toBe(false);
-    expect(result.blockingIssues.join(" ")).toContain("evidence");
+    expect(result.blockingIssues.join(" ")).toContain("at least one section");
   });
 
   it("reports metadata as warnings without preventing draft saves", () => {
@@ -73,7 +72,7 @@ describe("project completeness", () => {
     }, [{ body: "Draft evidence", is_visible: true }]);
 
     expect(result.publishable).toBe(true);
-    expect(result.warnings).toHaveLength(7);
+    expect(result.warnings).toHaveLength(5);
   });
 
   it("blocks inconsistent publication state and invalid CTA URLs", () => {
@@ -87,8 +86,8 @@ describe("project completeness", () => {
     }, [{ body: "Evidence", is_visible: true }]);
 
     expect(result.publishable).toBe(false);
-    expect(result.blockingIssues.join(" ")).toContain("published=true");
-    expect(result.blockingIssues.join(" ")).toContain("CTA URLs");
+    expect(result.blockingIssues.join(" ")).toContain("do not match");
+    expect(result.blockingIssues.join(" ")).toContain("under Links");
   });
   it("blocks consistently published projects without required recommendation metadata", () => {
     const result = getProjectCompleteness({
@@ -104,13 +103,13 @@ describe("project completeness", () => {
 
     expect(result.publishable).toBe(false);
     expect(result.blockingIssues).toContain(
-      "Add a project type before publishing.",
+      "Write the type of the project, under Overview.",
     );
     expect(result.blockingIssues).toContain(
-      "Add at least one domain tag before publishing.",
+      "Write at least one topic, under Overview.",
     );
     expect(result.warnings).toContain(
-      "Add tools/technologies to improve recommendation quality.",
+      "Write the tools, under Overview.",
     );
   });
 
@@ -128,13 +127,13 @@ describe("project completeness", () => {
 
     expect(result.publishable).toBe(true);
     expect(result.warnings).toContain(
-      "Add tools/technologies to improve recommendation quality.",
+      "Write the tools, under Overview.",
     );
     expect(result.blockingIssues).not.toContain(
-      "Add a project type before publishing.",
+      "Write the type of the project, under Overview.",
     );
     expect(result.blockingIssues).not.toContain(
-      "Add at least one domain tag before publishing.",
+      "Write at least one topic, under Overview.",
     );
   });
 });

@@ -1,12 +1,22 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
+import { FiEdit2, FiPlus } from "react-icons/fi";
 
 import {
   cmsBlockRegistry,
   normalizeCmsBlockType,
-  normalizeCmsLayoutVariant,
 } from "@/lib/cms-block-registry";
 import { getProjectCompleteness } from "@/lib/content-completeness";
+import { isSceneId, sceneForProject } from "@/lib/scenes";
+
+import {
+  buttonClass,
+  mainButtonClass,
+  noteClass,
+  worldRowClass,
+} from "./admin-buttons";
+import { MoveButtons, SiteLink } from "./content-list";
+import { SceneImage } from "./scene-picker";
 
 type Row = Record<string, unknown>;
 
@@ -30,8 +40,10 @@ type BuilderCallbacks = {
     id: string,
     direction: "up" | "down",
   ) => void;
-  onHide: (table: BuilderTable, id: string) => void;
+  onToggle: (table: BuilderTable, id: string) => void;
   onArchive: (table: BuilderTable, id: string) => void;
+  /** Puts the projects in a new order, by their ids. */
+  onReorder: (ids: string[]) => void;
 };
 
 const rowId = (row: Row) => String(row.id ?? "");
@@ -39,9 +51,6 @@ const text = (value: unknown) =>
   typeof value === "string" ? value.trim() : "";
 const number = (value: unknown) =>
   Number.isFinite(Number(value)) ? Number(value) : 0;
-
-const buttonClass =
-  "inline-flex min-h-11 items-center justify-center rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm font-medium text-gray-100 transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40";
 
 function BuilderSelect({
   label,
@@ -139,7 +148,7 @@ function OrderedBlockActions({
   visible: boolean;
   callbacks: Pick<
     BuilderCallbacks,
-    "onEdit" | "onDuplicate" | "onMove" | "onHide" | "onArchive"
+    "onEdit" | "onDuplicate" | "onMove" | "onToggle" | "onArchive"
   >;
 }) {
   return (
@@ -177,10 +186,9 @@ function OrderedBlockActions({
       <button
         type="button"
         className={buttonClass}
-        disabled={!visible}
-        onClick={() => callbacks.onHide(table, id)}
+        onClick={() => callbacks.onToggle(table, id)}
       >
-        {visible ? "Hide" : "Hidden"}
+        {visible ? "Hide" : "Show"}
       </button>
       <button
         type="button"
@@ -205,7 +213,7 @@ function SupportingItemActions({
     | "project_media";
   id: string;
   visible: boolean;
-  callbacks: Pick<BuilderCallbacks, "onEdit" | "onHide" | "onArchive">;
+  callbacks: Pick<BuilderCallbacks, "onEdit" | "onToggle" | "onArchive">;
 }) {
   return (
     <div className="flex flex-wrap gap-2">
@@ -219,10 +227,9 @@ function SupportingItemActions({
       <button
         type="button"
         className={buttonClass}
-        disabled={!visible}
-        onClick={() => callbacks.onHide(table, id)}
+        onClick={() => callbacks.onToggle(table, id)}
       >
-        {visible ? "Hide" : "Hidden"}
+        {visible ? "Hide" : "Show"}
       </button>
       <button
         type="button"
@@ -235,7 +242,7 @@ function SupportingItemActions({
   );
 }
 
-export function PageBuilder(callbacks: BuilderCallbacks) {
+export function PageBuilder(callbacks: Omit<BuilderCallbacks, "onReorder">) {
   const pages = useMemo(
     () =>
       [...(callbacks.records.pages ?? [])].sort(
@@ -275,9 +282,6 @@ export function PageBuilder(callbacks: BuilderCallbacks) {
   const warnings = [
     !text(page?.seo_title) ? "Add a concise SEO title." : "",
     !text(page?.seo_description) ? "Add a useful search description." : "",
-    !text(page?.open_graph_image)
-      ? "Add a social preview image or confirm the global fallback."
-      : "",
     page?.show_in_navigation === true && !text(page?.navigation_label)
       ? "Add a short navigation label."
       : "",
@@ -320,17 +324,17 @@ export function PageBuilder(callbacks: BuilderCallbacks) {
           <h3 className="font-semibold text-white">Page settings</h3>
           <dl className="mt-3 space-y-2 text-sm">
             <div>
-              <dt className="text-gray-500">Title</dt>
+              <dt className="text-gray-400">Title</dt>
               <dd className="text-gray-200">{text(page.title) || "Not set"}</dd>
             </div>
             <div>
-              <dt className="text-gray-500">Canonical path</dt>
+              <dt className="text-gray-400">Canonical path</dt>
               <dd className="font-mono text-gray-200">
                 {text(page.slug) || "Not set"}
               </dd>
             </div>
             <div>
-              <dt className="text-gray-500">Publication</dt>
+              <dt className="text-gray-400">Publication</dt>
               <dd className="text-gray-200">
                 {page.is_published === true ? "Published" : "Draft"}
               </dd>
@@ -345,10 +349,10 @@ export function PageBuilder(callbacks: BuilderCallbacks) {
           <p className="mt-2 line-clamp-3 text-sm leading-6 text-gray-400">
             {text(page.seo_description) || "Search description not set."}
           </p>
-          <p className="mt-3 text-xs text-gray-500">
+          <p className="mt-3 text-xs text-gray-400">
             {text(page.open_graph_image)
-              ? "Custom social image selected"
-              : "Using the global social fallback"}
+              ? "Shared links show your own picture"
+              : "Shared links show the site's 3D picture"}
           </p>
         </section>
         <section className="rounded-lg border border-white/10 bg-white/5 p-4">
@@ -422,10 +426,6 @@ export function PageBuilder(callbacks: BuilderCallbacks) {
           {blocks.map((block, index) => {
             const blockType = normalizeCmsBlockType(block.section_type);
             const definition = cmsBlockRegistry[blockType];
-            const variant = normalizeCmsLayoutVariant(
-              blockType,
-              block.layout_variant,
-            );
             const items = [...(callbacks.records.page_section_items ?? [])]
               .filter(
                 (item) =>
@@ -449,8 +449,8 @@ export function PageBuilder(callbacks: BuilderCallbacks) {
                       <h4 className="font-semibold text-white">
                         {text(block.title) || definition.label}
                       </h4>
-                      <span className="text-xs text-gray-500">
-                        {definition.label} · {variant}
+                      <span className="text-xs text-gray-400">
+                        {definition.label}
                       </span>
                       {block.is_visible === false && (
                         <span className="rounded-full bg-amber-500/15 px-2 py-1 text-xs text-amber-100">
@@ -461,7 +461,7 @@ export function PageBuilder(callbacks: BuilderCallbacks) {
                     <p className="mt-2 max-w-3xl text-sm leading-6 text-gray-400">
                       {definition.description}
                     </p>
-                    <p className="mt-2 text-xs leading-5 text-gray-500">
+                    <p className="mt-2 text-xs leading-5 text-gray-400">
                       Example: {definition.example}
                     </p>
                   </div>
@@ -484,7 +484,7 @@ export function PageBuilder(callbacks: BuilderCallbacks) {
                         <h5 className="font-medium text-white">
                           Supporting cards, facts & media
                         </h5>
-                        <p className="mt-1 text-xs text-gray-500">
+                        <p className="mt-1 text-xs text-gray-400">
                           Manage the repeatable content used by this block.
                         </p>
                       </div>
@@ -519,7 +519,7 @@ export function PageBuilder(callbacks: BuilderCallbacks) {
                                 || `Supporting item ${itemIndex + 1}`}
                             </p>
                             {text(item.description) && (
-                              <p className="mt-1 line-clamp-2 text-xs text-gray-500">
+                              <p className="mt-1 line-clamp-2 text-xs text-gray-400">
                                 {text(item.description)}
                               </p>
                             )}
@@ -533,7 +533,7 @@ export function PageBuilder(callbacks: BuilderCallbacks) {
                         </div>
                       ))}
                       {items.length === 0 && (
-                        <p className="text-sm text-gray-500">
+                        <p className="text-sm text-gray-400">
                           No supporting items yet.
                         </p>
                       )}
@@ -557,346 +557,141 @@ export function PageBuilder(callbacks: BuilderCallbacks) {
   );
 }
 
-export function ProjectBuilder(callbacks: BuilderCallbacks) {
-  const projects = useMemo(
-    () =>
-      [...(callbacks.records.projects ?? [])].sort(
-        (left, right) =>
-          number(left.projects_page_order) -
-            number(right.projects_page_order) ||
-          text(left.title).localeCompare(text(right.title)),
-      ),
-    [callbacks.records.projects],
+/** Case-study sections of a project, with what stands inside them. */
+const sectionsOf = (project: Row, records: Record<string, Row[]>) => {
+  const inside = (table: string, section: Row) =>
+    (records[table] ?? []).filter(
+      (row) =>
+        row.project_section_id === section.id && row.is_visible !== false,
+    );
+  return (records.project_sections ?? [])
+    .filter((section) => section.project_id === project.id)
+    .map((section) => ({
+      ...section,
+      items: inside("project_section_items", section),
+      media:
+        section.section_type === "media_gallery"
+          ? inside("project_media", section)
+          : [],
+    }));
+};
+
+/** All projects with their worlds, in the order of the Projects page. */
+export function ProjectBuilder({
+  records,
+  status,
+  onAdd,
+  onReorder,
+}: Pick<BuilderCallbacks, "records" | "status" | "onAdd" | "onReorder">) {
+  const isArchived = (row: Row) => row.status === "archived";
+  const projects = [...(records.projects ?? [])].sort(
+    (left, right) =>
+      Number(isArchived(left)) - Number(isArchived(right)) ||
+      number(left.projects_page_order) - number(right.projects_page_order) ||
+      text(left.title).localeCompare(text(right.title)),
   );
-  const [selectedId, setSelectedId] = useState(
-    () => rowId(projects[0] ?? {}),
-  );
-  const activeSelectedId = projects.some(
-    (project) => rowId(project) === selectedId,
-  )
-    ? selectedId
-    : rowId(projects[0] ?? {});
-
-  const project = projects.find(
-    (candidate) => rowId(candidate) === activeSelectedId,
-  );
-  const sections = [...(callbacks.records.project_sections ?? [])]
-    .filter(
-      (section) =>
-        String(section.project_id ?? "") === activeSelectedId &&
-        section.is_archived !== true,
-    )
-    .sort(
-      (left, right) => number(left.sort_order) - number(right.sort_order),
-    );
-    const projectSections =
-    sections.map(
-      (section) => ({
-        ...section,
-
-        items:
-          (
-            callbacks.records
-              .project_section_items ??
-            []
-          ).filter(
-            (item) =>
-              String(
-                item.project_section_id ??
-                  "",
-              ) ===
-                rowId(section) &&
-              item.is_visible !==
-                false,
-          ),
-
-        media:
-          text(
-            section.section_type,
-          ) ===
-          "media_gallery"
-            ? (
-                callbacks.records
-                  .project_media ??
-                []
-              ).filter(
-                (item) =>
-                  String(
-                    item.project_id ??
-                      "",
-                  ) ===
-                    activeSelectedId &&
-                  String(
-                    item.project_section_id ??
-                      "",
-                  ) ===
-                    rowId(
-                      section,
-                    ) &&
-                  item.is_visible !==
-                    false,
-              )
-            : [],
-      }),
-    );
-  const media = [...(callbacks.records.project_media ?? [])]
-    .filter(
-      (item) => String(item.project_id ?? "") === activeSelectedId,
-    )
-    .sort(
-      (left, right) =>
-        number(left.display_order) - number(right.display_order),
-    );
-  const checklist = project
-    ? getProjectCompleteness(project, projectSections)
-    : { blockingIssues: [], warnings: [], publishable: false };
-
-  if (!project) {
-    return (
-      <div>
-        <h2 className="text-2xl font-bold text-white">Project Builder</h2>
-        <p className="mt-3 text-sm text-gray-400">
-          No projects are available yet.
-        </p>
-      </div>
-    );
-  }
+  const listed = projects.filter((row) => !isArchived(row));
+  const move = (index: number, step: -1 | 1) => {
+    const ids = listed.map(rowId);
+    [ids[index], ids[index + step]] = [ids[index + step], ids[index]];
+    onReorder(ids);
+  };
 
   return (
     <div>
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
         <div>
-                    <h2 className="text-2xl font-bold text-white">Project Hub</h2>
-          <p className="mt-2 max-w-2xl text-sm text-gray-400">
-            Choose a project, review its current content state, then open the
-            canonical Project Workspace for project-level editing.
+          <h2 className="text-2xl font-bold text-white">Project Hub</h2>
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-gray-400">
+            Every project with its 3D world, in the order of the Projects page.
+            Edit opens its texts, links, pictures and publication.
           </p>
         </div>
-        <BuilderSelect
-          label="Project"
-          rows={projects}
-          value={activeSelectedId}
-          onChange={setSelectedId}
-          getLabel={(row) => text(row.title) || text(row.slug)}
-        />
+        <div className="flex shrink-0 flex-wrap gap-2">
+          <SiteLink path="/projects" />
+          <button
+            type="button"
+            className={mainButtonClass}
+            onClick={() => onAdd("projects", {})}
+          >
+            <FiPlus aria-hidden="true" />
+            Add a project
+          </button>
+        </div>
       </div>
-
-      <section className="mt-6 rounded-lg border border-white/10 bg-white/5 p-4">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-cyan-100">
-              {text(project.type) || "Project"}
-            </p>
-            <h3 className="mt-2 text-xl font-semibold text-white">
-              {text(project.title)}
-            </h3>
-            {text(project.summary) && (
-              <p className="mt-2 max-w-3xl text-sm leading-6 text-gray-400">
-                {text(project.summary)}
-              </p>
-            )}
-            <p className="mt-3 text-sm text-gray-300">
-              Status: {text(project.status) || "draft"} ·{" "}
-              {project.published === true ? "Published flag on" : "Unpublished"}
-            </p>
-          </div>
-                    <div className="flex flex-wrap gap-2">
-            <Link
-              href={`/admin/projects/${activeSelectedId}`}
-              className="button-primary inline-flex min-h-11 items-center justify-center rounded-lg px-4 py-2 text-sm font-semibold text-white"
-            >
-              Open Project Workspace
-            </Link>
-
-            {project.published === true &&
-            text(project.status) === "published" &&
-            text(project.slug) ? (
-              <Link
-                href={`/projects/${text(project.slug)}`}
-                target="_blank"
-                className={buttonClass}
-              >
-                Preview published project
-              </Link>
-            ) : (
-              <span className="inline-flex min-h-11 items-center text-xs text-gray-500">
-                Public preview becomes available after publication.
-              </span>
-            )}
-          </div>
-        </div>
-      </section>
-
-      <div className="mt-5">
-        <PublicationChecklist
-          blockers={checklist.blockingIssues}
-          warnings={checklist.warnings}
-        />
-      </div>
-
-      <section className="mt-8" aria-labelledby="ordered-project-sections">
-        <h3
-          id="ordered-project-sections"
-          className="text-xl font-semibold text-white"
-        >
-          Ordered sections
-        </h3>
-        <div className="mt-4 grid gap-4">
-          {sections.map((section, index) => {
-            const blockType =
-              text(section.section_type) === "media_gallery"
-                ? "media_gallery"
-                : "rich_text";
-            const definition = cmsBlockRegistry[blockType];
-            const hasContent =
-              Boolean(text(section.body)) ||
-              (Array.isArray(section.bullets) && section.bullets.length > 0) ||
-              projectSections[index]?.items.length > 0 ||
-              (blockType === "media_gallery" &&
-                projectSections[index]?.media.length > 0);
-            const facts = [...(callbacks.records.project_section_items ?? [])]
-              .filter(
-                (item) =>
-                  String(item.project_section_id ?? "") === rowId(section),
-              )
-              .sort(
-                (left, right) =>
-                  number(left.display_order) - number(right.display_order),
-              );
-
-            return (
-              <article
-                key={rowId(section)}
-                className="rounded-lg border border-white/10 bg-white/5 p-4"
-              >
-                <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="rounded-full bg-cyan-300/10 px-2 py-1 text-xs text-cyan-100">
-                        {index + 1}
-                      </span>
-                      <h4 className="font-semibold text-white">
-                        {text(section.title) || definition.label}
-                      </h4>
-                      <span className="text-xs text-gray-500">
-                        {definition.label} ·{" "}
-                        {normalizeCmsLayoutVariant(
-                          blockType,
-                          section.layout_variant,
-                        )}
-                      </span>
-                      {!hasContent && (
-                        <span className="rounded-full bg-amber-500/15 px-2 py-1 text-xs text-amber-100">
-                          Title only — hidden publicly
-                        </span>
-                      )}
-                      {section.is_visible === false && (
-                        <span className="rounded-full bg-amber-500/15 px-2 py-1 text-xs text-amber-100">
-                          Hidden
-                        </span>
-                      )}
-                    </div>
-                    <p className="mt-2 max-w-3xl text-sm leading-6 text-gray-400">
-                      {definition.description}
-                    </p>
-                  </div>
-                                    <span className="shrink-0 rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs text-gray-400">
-                    Read-only summary
-                  </span>
-                </div>
-                <section
-                  aria-label={`${text(section.title) || definition.label} facts`}
-                  className="mt-4 border-t border-white/10 pt-4"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                      <h5 className="font-medium text-white">
-                        Facts & supporting evidence
-                      </h5>
-                      <p className="mt-1 text-xs text-gray-500">
-                        Add concise label-and-value facts or supporting notes.
-                      </p>
-                    </div>
-                                        <span className="text-xs text-gray-500">
-                      Read-only in Project Hub
-                    </span>
-                  </div>
-                  <div className="mt-3 grid gap-3">
-                    {facts.map((fact, factIndex) => (
-                      <div
-                        key={rowId(fact)}
-                        className="flex flex-col gap-3 rounded-lg border border-white/10 bg-black/10 p-3 lg:flex-row lg:items-center lg:justify-between"
-                      >
-                        <div className="min-w-0">
-                          <p className="truncate text-sm font-medium text-gray-100">
-                            {text(fact.label)
-                              || text(fact.value)
-                              || `Fact ${factIndex + 1}`}
-                          </p>
-                          {(text(fact.value) || text(fact.description)) && (
-                            <p className="mt-1 line-clamp-2 text-xs text-gray-500">
-                              {[text(fact.value), text(fact.description)]
-                                .filter(Boolean)
-                                .join(" — ")}
-                            </p>
-                          )}
-                        </div>
-                                                <span className="shrink-0 text-xs text-gray-500">
-                          Read-only
-                        </span>
-                      </div>
-                    ))}
-                    {facts.length === 0 && (
-                      <p className="text-sm text-gray-500">
-                        No facts attached to this section yet.
-                      </p>
-                    )}
-                  </div>
-                </section>
-              </article>
-            );
-          })}
-          {sections.length === 0 && (
-            <p className="rounded-lg border border-dashed border-white/10 p-6 text-center text-sm text-gray-400">
-              No meaningful sections yet. Add Overview or another concise
-              evidence-based section.
-            </p>
-          )}
-        </div>
-      </section>
-            <section
-        className="mt-8 rounded-lg border border-white/10 bg-white/5 p-5"
-        aria-labelledby="project-media-library"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h3
-              id="project-media-library"
-              className="text-xl font-semibold text-white"
-            >
-              Project media
-            </h3>
-
-            <p className="mt-2 max-w-2xl text-sm text-gray-400">
-              Project media is now managed from the unified
-              Project Workspace so every asset can be assigned
-              safely to the correct Case Study section.
-            </p>
-          </div>
-
-                    <span className="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs text-gray-400">
-            {media.length} media item
-            {media.length === 1 ? "" : "s"}
-          </span>
-        </div>
-
-                <p className="mt-4 text-sm text-gray-500">
-          Media management is centralized in the Project Workspace.
-        </p>
-      </section>
-      <p className="mt-5 text-sm text-cyan-100" aria-live="polite">
-        {callbacks.status}
+      <p className="mt-4 text-sm text-cyan-100" aria-live="polite">
+        {status}
       </p>
+
+      {projects.length === 0 ? (
+        <p className="mt-6 text-sm text-gray-400">There is no project yet.</p>
+      ) : null}
+      <ol className="mt-4 grid gap-3">
+        {projects.map((row, index) => {
+          const title = text(row.title) || text(row.slug);
+          const isPublic = row.published === true && row.status === "published";
+          const missing =
+            isPublic || isArchived(row)
+              ? []
+              : getProjectCompleteness(
+                  { ...row, status: "published", published: true },
+                  sectionsOf(row, records),
+                ).blockingIssues;
+          return (
+            <li
+              key={rowId(row)}
+              className={worldRowClass}
+            >
+              <SceneImage
+                scene={sceneForProject({
+                  slug: text(row.slug),
+                  scene: isSceneId(row.scene) ? row.scene : undefined,
+                })}
+                className="h-16 w-16 xl:h-20 xl:w-20"
+              />
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="font-semibold text-white">{title}</h3>
+                  {isPublic ? null : (
+                    <span className={noteClass}>
+                      {isArchived(row) ? "Archived" : "Not on the site"}
+                    </span>
+                  )}
+                </div>
+                <p className="mt-1 text-sm text-gray-400">{text(row.type)}</p>
+                {missing.length > 0 ? (
+                  <ul
+                    aria-label="Still missing"
+                    className="mt-2 list-disc space-y-1 pl-5 text-sm text-amber-100"
+                  >
+                    {missing.map((issue) => (
+                      <li key={issue}>{issue}</li>
+                    ))}
+                  </ul>
+                ) : null}
+              </div>
+              <div className="col-span-2 flex flex-wrap gap-2 xl:col-span-1">
+                {isArchived(row) ? null : (
+                  <MoveButtons
+                    title={title}
+                    first={index === 0}
+                    last={index === listed.length - 1}
+                    onMove={(step) => move(index, step)}
+                  />
+                )}
+                <Link
+                  href={`/admin/projects/${rowId(row)}`}
+                  className={buttonClass}
+                  aria-label={`Edit ${title}`}
+                >
+                  <FiEdit2 aria-hidden="true" />
+                  Edit
+                </Link>
+              </div>
+            </li>
+          );
+        })}
+      </ol>
     </div>
   );
 }

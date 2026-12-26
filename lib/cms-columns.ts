@@ -12,7 +12,11 @@ const columns: Record<EditableCmsTable, readonly string[]> = {
   hero: [
     ...common, "eyebrow", "title", "subtitle", "tagline", "dynamic_titles",
     "primary_cta_label", "primary_cta_href", "secondary_cta_label",
-    "secondary_cta_href", "published",
+    "secondary_cta_href", "opening_line", "opening_button", "published",
+  ],
+  story_chapters: [
+    ...common, "scene", "place", "title", "body", "link_label", "link_url",
+    "sort_order", "published",
   ],
   about: [...common, "title", "body", "highlights", "avatar_url", "published"],
 skills: [
@@ -20,7 +24,7 @@ skills: [
   "sort_order", "published",
 ],
   projects: [
-    ...common, "slug", "title", "type", "summary", "description",
+    ...common, "slug", "title", "type", "role", "scene", "summary", "description",
     "cover_image_url", "card_image_url", "open_graph_image", "tags", "tools",
     "github_url", "linkedin_url", "demo_url", "case_study_url", "seo_title",
     "seo_description", "project_group", "organisation", "status",
@@ -37,7 +41,7 @@ skills: [
     "published",
   ],
   education: [
-    ...common, "institution", "degree", "start_date", "end_date", "status",
+    ...common, "institution", "degree", "start_date", "end_date", "status", "description",
     "location", "sort_order", "published",
   ],
   certifications: [
@@ -63,7 +67,7 @@ social_links: [
   "published",
 ],
   pages: [
-    ...common, "page_key", "title", "slug", "seo_title", "seo_description",
+    ...common, "page_key", "title", "slug", "scene", "seo_title", "seo_description",
     "open_graph_title", "open_graph_description", "open_graph_image",
     "navigation_label", "navigation_order", "show_in_navigation",
     "show_in_footer", "is_published",
@@ -97,3 +101,38 @@ social_links: [
 
 export const cmsSelectColumns = (table: EditableCmsTable) =>
   columns[table].join(",");
+
+type ListOrder = {
+  /** Column that keeps the order. */
+  column: string;
+  /** Column that names the page or project with a list of its own. */
+  parent?: string;
+};
+
+/** Lists the owner sorts by hand. */
+const lists = {
+  story_chapters: { column: "sort_order" },
+  projects: { column: "projects_page_order" },
+  experience: { column: "sort_order" },
+  education: { column: "sort_order" },
+  certifications: { column: "sort_order" },
+  skills: { column: "sort_order" },
+  volunteering: { column: "sort_order" },
+  resumes: { column: "sort_order" },
+  social_links: { column: "sort_order" },
+  page_sections: { column: "display_order", parent: "page_id" },
+  page_section_items: { column: "display_order", parent: "page_section_id" },
+  project_sections: { column: "sort_order", parent: "project_id" },
+  project_section_items: {
+    column: "display_order",
+    parent: "project_section_id",
+  },
+  project_media: { column: "display_order", parent: "project_id" },
+} as const satisfies Partial<Record<EditableCmsTable, ListOrder>>;
+
+export type OrderedCmsTable = keyof typeof lists;
+
+export const orderedLists: Record<OrderedCmsTable, ListOrder> = lists;
+
+export const isOrderedCmsTable = (value: string): value is OrderedCmsTable =>
+  Object.hasOwn(lists, value);
