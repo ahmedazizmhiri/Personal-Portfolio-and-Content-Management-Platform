@@ -20,6 +20,8 @@ export function Experience({
   const roles = experience.filter((item) => item.company && item.role);
   if (roles.length === 0) return null;
   const visible = preview ? roles.slice(0, PREVIEW_ROLES) : roles;
+  // Without a heading of its own, the list stands right below the page title.
+  const Role = title ? "h3" : "h2";
 
   return (
     <section id="experience" className="career" data-layout-variant={variant}>
@@ -31,10 +33,10 @@ export function Experience({
             <li key={`${item.company}-${item.role}-${item.date}`}>
               <p className="career-when">{readablePeriod(item.date)}</p>
               <div>
-                <h3>
+                <Role>
                   {role}
                   {speciality ? <small>{speciality}</small> : null}
-                </h3>
+                </Role>
                 <p className="career-where">
                   <span>{item.company}</span>
                   <span>{item.location}</span>

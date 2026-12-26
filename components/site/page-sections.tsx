@@ -220,7 +220,9 @@ function RichText({ section }: { section: PageSectionContent }) {
       {section.title ? <h2>{section.title}</h2> : null}
       {section.subtitle ? <p className="lead">{section.subtitle}</p> : null}
       <Paragraphs text={section.description} />
-      {items.length > 0 ? <CardList items={items} /> : null}
+      {items.length > 0 ? (
+        <CardList items={items} below={section.title ? "h2" : "h1"} />
+      ) : null}
     </section>
   );
 }
@@ -237,12 +239,20 @@ function Cards({ section }: { section: PageSectionContent }) {
     >
       {section.title ? <h2>{section.title}</h2> : null}
       {section.subtitle ? <p className="lead">{section.subtitle}</p> : null}
-      <CardList items={items} />
+      <CardList items={items} below={section.title ? "h2" : "h1"} />
     </section>
   );
 }
 
-function CardList({ items }: { items: PageSectionItemContent[] }) {
+function CardList({
+  items,
+  below,
+}: {
+  items: PageSectionItemContent[];
+  /** The heading above the list: that of the block, or of the page. */
+  below: "h1" | "h2";
+}) {
+  const Title = below === "h1" ? "h2" : "h3";
   return (
     <ul className="card-list">
       {items.map((item) => (
@@ -256,7 +266,7 @@ function CardList({ items }: { items: PageSectionItemContent[] }) {
               sizes="(min-width: 60rem) 44vw, 90vw"
             />
           ) : null}
-          {item.title ? <h3>{item.title}</h3> : null}
+          {item.title ? <Title>{item.title}</Title> : null}
           {item.subtitle ? <p className="card-note">{item.subtitle}</p> : null}
           {item.description ? <Paragraphs text={item.description} /> : null}
           {item.linkUrl && item.linkLabel ? (

@@ -38,6 +38,18 @@ for (const route of publicRoutes) {
       ),
     ).toEqual([]);
     expect(consoleErrors).toEqual([]);
+
+    // Screen readers use the headings as a table of contents: no gaps.
+    const levels = await page
+      .locator("main")
+      .getByRole("heading")
+      .evaluateAll((headings) =>
+        headings.map(({ tagName }) => Number(tagName.slice(1))),
+      );
+    expect(levels[0]).toBe(1);
+    expect(
+      levels.filter((level, index) => level > (levels[index - 1] ?? 1) + 1),
+    ).toEqual([]);
   });
 }
 

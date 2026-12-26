@@ -698,14 +698,14 @@ body:has(.site) {
   padding-block: clamp(1.75rem, 5vh, 3.5rem);
 }
 
-.paper :where(h2) {
+.paper :where(h2:not(li *)) {
   color: var(--plum);
   font-size: clamp(1.75rem, 1.25rem + 2vw, 3rem);
   letter-spacing: -0.02em;
   margin-bottom: 1.4rem;
 }
 
-.paper :where(h3) {
+.paper :where(h3, li h2) {
   font-size: clamp(1.2rem, 1.05rem + 0.6vw, 1.55rem);
   line-height: 1.16;
 }
@@ -849,7 +849,7 @@ body:has(.site) {
   font-weight: 700;
 }
 
-.career h3 small {
+.career li small {
   display: block;
   font-size: max(0.76em, 1.0625rem);
   font-weight: 480;
