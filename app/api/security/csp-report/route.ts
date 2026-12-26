@@ -25,6 +25,8 @@ export async function POST(request: Request) {
     identifiers: [clientIp(request)],
     limit: 60,
     windowMs: 60 * 60 * 1_000,
+    // Browsers send reports on every visit.
+    inMemory: true,
   });
   if (!limited.allowed) {
     return new Response(null, { status: 204, headers: noStoreHeaders });

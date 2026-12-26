@@ -64,6 +64,28 @@ describe("durable rate limiting", () => {
     expect(state.rpc).not.toHaveBeenCalled();
   });
 
+  it("limits the reports that browsers send without using the database", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("RATE_LIMIT_HMAC_SECRET", "r".repeat(32));
+    const log = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const { POST } = await import("@/app/api/security/csp-report/route");
+    const report = (ip: string) =>
+      POST(
+        new Request("https://portfolio.test/api/security/csp-report", {
+          method: "POST",
+          headers: { "x-forwarded-for": ip },
+          body: JSON.stringify({ "csp-report": { "blocked-uri": "inline" } }),
+        }),
+      );
+
+    for (let sent = 0; sent < 70; sent += 1) {
+      expect((await report("192.0.2.77")).status).toBe(204);
+    }
+    expect(log).toHaveBeenCalledTimes(60);
+    expect(state.rpc).not.toHaveBeenCalled();
+    log.mockRestore();
+  });
+
   it("fails closed in production when durable protection is unavailable", async () => {
     vi.stubEnv("NODE_ENV", "production");
     vi.stubEnv("RATE_LIMIT_HMAC_SECRET", "r".repeat(32));
