@@ -21,7 +21,9 @@ test.describe("the owner changes the site", () => {
 
   /** The text of a public page, without scripts, as visitors read it. */
   const read = async (page: Page, path: string) => {
-    const html = await (await page.request.get(path)).text();
+    // The server may close a kept connection just when it is used again.
+    const response = await page.request.get(path, { maxRetries: 2 });
+    const html = await response.text();
     const main = /<main[\s\S]*<\/main>/.exec(html)?.[0] ?? "";
     return main
       .replace(/<script[\s\S]*?<\/script>/g, "")
