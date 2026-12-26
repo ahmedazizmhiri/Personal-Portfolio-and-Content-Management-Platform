@@ -15,7 +15,9 @@ import {
 import {
   builderCompoundMutationSchema,
   contentMutationSchema,
+  designTextsSchema,
   type EditableCmsTable,
+  editableCmsTables,
   fieldIssue,
   isEditableCmsTable,
   listMutationSchema,
@@ -26,6 +28,8 @@ import { createFirebaseAdminClient } from "@/lib/firebase/admin";
 import { isFirebaseAdminConfigured } from "@/lib/firebase/config";
 
 export const dynamic = "force-dynamic";
+/** Seconds. Taking over the texts of the design changes about 200 entries. */
+export const maxDuration = 60;
 
 const mutationLimit = async (
   request: Request,
@@ -859,6 +863,57 @@ const changeList = async (
   return jsonOk({ rows: data.rows });
 };
 
+/**
+ * Brings the short texts of the design into the CMS. Two steps keep each
+ * transaction small. Both can be repeated: what is done is not done again.
+ */
+const decideOnDesignTexts = async (
+  request: Request,
+  actorUserId: string,
+  decision: "use" | "keep",
+) => {
+  if (!(await ensureRevisionStore())) {
+    return jsonError(
+      "The CMS hardening migration must be applied before content can change.",
+      503,
+      "migration_required",
+    );
+  }
+
+  const firebase = createFirebaseAdminClient();
+  const projectTables = ["projects", "project_sections"];
+  const steps =
+    decision === "keep"
+      ? [{ p_tables: [], p_decision: decision }]
+      : [
+          { p_tables: projectTables, p_decision: null },
+          {
+            p_tables: editableCmsTables.filter(
+              (table) => !projectTables.includes(table),
+            ),
+            p_decision: decision,
+          },
+        ];
+  let changed = 0;
+  for (const step of steps) {
+    const { data, error } = await firebase.rpc("use_design_texts", {
+      ...step,
+      p_actor_user_id: actorUserId,
+    });
+    if (error || !data) return atomicMutationErrorResponse(error ?? {});
+    changed += data.changed;
+    await writeAdminAudit({
+      actorUserId,
+      action: "cms_design_texts_decided",
+      entityType: "content",
+      metadata: { decision, changed: data.changed },
+      request,
+    });
+    publishContentChange(data.tables);
+  }
+  return jsonOk({ changed });
+};
+
 export async function GET(request: Request) {
   const admin = await requireAdminApi(request, {
     requireMfa: true,
@@ -905,15 +960,25 @@ export async function POST(request: Request) {
   const body = await request.json().catch(() => null);
   const builderMutation = builderCompoundMutationSchema.safeParse(body);
   const listMutation = listMutationSchema.safeParse(body);
+  const designTexts = designTextsSchema.safeParse(body);
   const limited = await mutationLimit(
     request,
     admin.user.id,
-    builderMutation.success || listMutation.success ? "builder" : "save",
+    builderMutation.success || listMutation.success || designTexts.success
+      ? "builder"
+      : "save",
   );
   if (!limited.allowed) return rateLimitResponse(limited);
 
   if (listMutation.success) {
     return changeList(request, admin.user.id, listMutation.data);
+  }
+  if (designTexts.success) {
+    return decideOnDesignTexts(
+      request,
+      admin.user.id,
+      designTexts.data.decision,
+    );
   }
 
   if (builderMutation.success) {

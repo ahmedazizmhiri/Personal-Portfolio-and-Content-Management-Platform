@@ -49,6 +49,7 @@ import {
   ProjectBuilder,
 } from "./content-builder";
 import { ContentList, isShown, SiteLink } from "./content-list";
+import { DesignTextsOffer } from "./design-texts-offer";
 import {
   addressOf,
   advancedTables,
@@ -270,9 +271,12 @@ const MESSAGE_REFRESH_INTERVAL_MS = 5 * 60_000;
 export const AdminDashboard = ({
   content,
   email,
+  offersDesignTexts = false,
 }: {
   content: AdminContentSnapshot;
   email?: string;
+  /** Whether the pages can still take over the short texts of the design. */
+  offersDesignTexts?: boolean;
 }) => {
   const router = useRouter();
   const [view, setView] = useState<View>("overview");
@@ -1495,6 +1499,7 @@ export const AdminDashboard = ({
                 What is new? Save it here, and the site shows it a few seconds
                 later.
               </p>
+              {offersDesignTexts ? <DesignTextsOffer /> : null}
               <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                 {tasks.map(({ title, text, start }) => (
                   <button

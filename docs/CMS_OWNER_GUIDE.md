@@ -4,6 +4,14 @@ Everything visitors read is changed at `/admin`. Sign in with your password and
 the code of your authenticator app. **Overview** has a button for each usual
 job, and the menu below **On the site** opens every list.
 
+## The first time after the new design
+
+**Overview** offers **Use the short texts**. One click gives every page the short
+texts that came with the design and puts the chapters of the story into the CMS.
+Dates, links, pictures and files stay. Sections that are no longer needed are
+archived, and the long texts remain in the history of each entry. **Keep my
+texts** leaves everything as it is. The offer then disappears.
+
 ## What works the same everywhere
 
 - **Save** puts the change on the site a few seconds later. If a text is too

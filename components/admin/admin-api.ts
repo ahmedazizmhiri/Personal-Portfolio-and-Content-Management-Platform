@@ -275,6 +275,10 @@ export const saveOrder = async <Entry>(table: string, ids: string[]) => {
   return rows as Entry[];
 };
 
+/** Takes over the short texts of the design, or keeps the present ones. */
+export const decideOnDesignTexts = (decision: "use" | "keep") =>
+  changeContent("POST", { action: "design_texts", decision });
+
 export const messageOf = (error: unknown, fields?: NamedField[]) =>
   error instanceof Error
     ? inFormWords(error.message, fields)

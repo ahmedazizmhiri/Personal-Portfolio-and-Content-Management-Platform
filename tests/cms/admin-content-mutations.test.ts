@@ -498,6 +498,52 @@ describe("versioned CMS content mutations", () => {
     ]);
   });
 
+  it("takes over the texts of the design in two small steps", async () => {
+    const { POST } = await import("@/app/api/admin/content/route");
+    const decide = (decision: string) =>
+      POST(
+        new Request("https://portfolio.test/api/admin/content", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ action: "design_texts", decision }),
+        }),
+      );
+    state.rpcResult = {
+      data: { changed: 3, tables: ["projects"], revisionIds: [] },
+      error: null,
+    };
+
+    const response = await decide("use");
+
+    await expect(response.json()).resolves.toMatchObject({ changed: 6 });
+    const [first, second] = state.rpcCalls;
+    expect(first).toEqual([
+      "use_design_texts",
+      {
+        p_tables: ["projects", "project_sections"],
+        p_decision: null,
+        p_actor_user_id: "admin-user",
+      },
+    ]);
+    expect(second[1]).toMatchObject({ p_decision: "use" });
+    expect(second[1].p_tables).toContain("experience");
+    expect(second[1].p_tables).not.toContain("projects");
+
+    // To keep the present texts, only the answer is stored.
+    state.rpcCalls.length = 0;
+    await decide("keep");
+    expect(state.rpcCalls).toEqual([
+      [
+        "use_design_texts",
+        { p_tables: [], p_decision: "keep", p_actor_user_id: "admin-user" },
+      ],
+    ]);
+
+    state.rpcCalls.length = 0;
+    expect((await decide("maybe")).status).toBe(400);
+    expect(state.rpcCalls).toEqual([]);
+  });
+
   it("replays a duplicate result without recording a second audit", async () => {
     const copiedId = "1d2e84ea-3b4e-4d19-969f-27269be950b9";
     state.rpcResult = {

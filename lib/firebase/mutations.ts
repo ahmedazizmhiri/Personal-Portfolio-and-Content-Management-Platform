@@ -4,6 +4,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { firestore } from "./core";
 import { collectionNames, defaultsFor, loadCollection, rowKey, type Row, type DataResult } from "./database";
 import { getProjectCompleteness } from "@/lib/content-completeness";
+import { DESIGN_TEXTS_KEY, designTextChanges } from "@/lib/design-texts";
 import { cmsUploadReferences, parsePublicStorageReference } from "@/lib/security/upload-lifecycle";
 import { isOrderedCmsTable, orderedLists } from "@/lib/cms-columns";
 import { isEditableCmsTable } from "@/lib/security/validation";
@@ -24,6 +25,7 @@ const mutationScope = (name: string, args: Row): MutationScope => {
   return "projects";
 };
 export const collectionsForMutation = (name: string, args: Row): readonly string[] => {
+  if (name === "use_design_texts") return contentCollections;
   switch (mutationScope(name, args)) {
     case "standalone": return ["admins", args.p_table, "uploads"];
     // Page links may only point to published projects, so their slugs are needed.
@@ -251,6 +253,14 @@ export const applyContentMutation = (state: ContentState, name: string, args: Ro
     if ((state.story_chapters ?? []).length > 0) fail("CMS02", "cms_story_started");
     const mutations = (args.p_chapters as Row[]).map((values) => mutate("story_chapters", "create", null, null, values));
     response = { table: "story_chapters", rows: mutations.map((item) => item.row), revisionIds: mutations.map((item) => item.revisionId) };
+  } else if (name === "use_design_texts") {
+    if (find(state, "site_settings", DESIGN_TEXTS_KEY)) fail("CMS02", "cms_design_texts_decided");
+    const changes = designTextChanges(state).filter(({ table }) => (args.p_tables as string[]).includes(table));
+    const mutations = changes.map(({ table, id, values }) => id
+      ? mutate(table, "update", id, find(state, table, id)!.updated_at, values)
+      : mutate(table, "create", null, null, values));
+    if (args.p_decision) replace(state, "site_settings", { id: DESIGN_TEXTS_KEY, key: DESIGN_TEXTS_KEY, value: { public: false, decision: args.p_decision }, created_at: stamp(), updated_at: stamp() });
+    response = { changed: mutations.length, tables: [...new Set(changes.map(({ table }) => table)), ...(args.p_decision ? ["site_settings"] : [])], revisionIds: mutations.map((item) => item.revisionId) };
   } else if (name === "mutate_project_workspace") {
     const previous = lock(find(state, "projects", args.p_project_id), args.p_expected_updated_at);
     const links: Row[] = (args.p_links as Row[]).map((link) => ({ ...defaultsFor("project_links"), ...link, id: randomUUID(), project_id: previous.id }));
